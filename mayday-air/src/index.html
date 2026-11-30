@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Mayday Air</title>
+<meta name="description" content="First-person co-op airline chaos. Keep the plane in the air!">
+<meta name="theme-color" content="#12131a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mayday Air">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="vignette"></div>
+
+<!-- ════════ Screens ════════ -->
+
+<!-- Menu -->
+<div id="scr-menu" class="screen">
+  <div class="panel title-panel col">
+    <div class="logo"><span>MAYDAY</span><span>AIR</span></div>
+    <p class="sub">World's Worst Airline</p>
+    <div class="col" style="gap:8px;margin-top:4px">
+      <button class="btn primary" id="btn-solo">SOLO FLIGHT</button>
+      <button class="btn" id="btn-online">ONLINE CO-OP</button>
+      <button class="btn small" id="btn-how">HOW TO PLAY</button>
+    </div>
+    <div class="row">
+      <button class="btn small" id="btn-mute">SOUND: ON</button>
+    </div>
+    <div id="best"></div>
+  </div>
+</div>
+
+<!-- How to play -->
+<div id="scr-how" class="screen dim hidden">
+  <div class="panel col">
+    <h2>How to Play</h2>
+    <div class="how scroll">
+      <p>You're the crew of the world's worst airline. Keep the plane in the air for <b>5 minutes</b> while everything breaks.</p>
+      <p><b>Someone must fly.</b> Sit in the cockpit seat (back of the front section) and keep both gauge needles in the green zone.
+      Off-course flying tilts the plane — everything slides around!</p>
+      <table>
+        <tr><th>Problem</th><th>Fix</th></tr>
+        <tr><td>🔥 Fire</td><td>Grab an extinguisher, hold <b>[USE]</b> to spray</td></tr>
+        <tr><td>⚡ Sparking panel</td><td>Grab a wrench, hold <b>[USE]</b> on the panel</td></tr>
+        <tr><td>💨 Exit door open</td><td>Hold <b>[E]</b> at the door to close it</td></tr>
+        <tr><td>😤 Angry passenger</td><td>Bring a snack from the galley, or hold <b>[E]</b></td></tr>
+        <tr><td>📦 Loose crate</td><td>Carry it back to the yellow-outlined cargo zone</td></tr>
+        <tr><td>🐐 Goat on the loose</td><td>Catch it and drop it in the pen</td></tr>
+        <tr><td>🚨 Engine fire</td><td>Hold <b>[E]</b> on the red handle in the cockpit</td></tr>
+        <tr><td>🗄️ Bin popped open</td><td>Hold <b>[E]</b> to close it</td></tr>
+      </table>
+      <p><b>Keyboard &amp; mouse controls:</b></p>
+      <table>
+        <tr><th>Action</th><th>Key</th></tr>
+        <tr><td>Move</td><td>WASD / Arrow keys</td></tr>
+        <tr><td>Run</td><td>Shift + WASD</td></tr>
+        <tr><td>Jump</td><td>Space</td></tr>
+        <tr><td>Pick up / Interact</td><td>E</td></tr>
+        <tr><td>Use item / Throw</td><td>Left click (hold for spray/fix)</td></tr>
+        <tr><td>Drop item</td><td>Q or right click</td></tr>
+        <tr><td>Fly (in cockpit seat)</td><td>A/D = steer, W/S = pitch</td></tr>
+        <tr><td>Leave cockpit</td><td>E</td></tr>
+        <tr><td>Pause</td><td>Esc</td></tr>
+        <tr><td>Mute</td><td>M</td></tr>
+      </table>
+      <p>Multiple crew fixing the same thing work <b>faster together</b>. The hull health bar drains while problems go unfixed — reach zero and it's over.</p>
+    </div>
+    <div class="row">
+      <button class="btn" data-back>← Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- Online -->
+<div id="scr-online" class="screen dim hidden">
+  <div class="panel col">
+    <h2>Online Co-op</h2>
+    <div class="col">
+      <label style="text-align:left;font-size:13px;color:var(--muted)">Your name</label>
+      <input type="text" id="name" maxlength="16" placeholder="Crew member name" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="col">
+      <button class="btn primary" id="btn-quick">QUICK FLIGHT</button>
+      <button class="btn" id="btn-create">CREATE PRIVATE ROOM</button>
+    </div>
+    <div class="row">
+      <input type="text" id="join-code" maxlength="6" placeholder="ROOM CODE" style="width:140px;text-align:center">
+      <button class="btn" id="btn-join">JOIN</button>
+    </div>
+    <div id="online-msg"></div>
+    <div class="row">
+      <button class="btn small" data-back>← Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div id="scr-lobby" class="screen dim hidden">
+  <div class="panel col">
+    <h2 id="lobby-title">Lobby</h2>
+    <div id="lobby-code"></div>
+    <ul class="lobby-list" id="lobby-list"></ul>
+    <div id="lobby-msg"></div>
+    <div class="row">
+      <label style="font-size:13px;color:var(--muted)">Mouse sensitivity</label>
+      <input type="range" id="sens" min="0.3" max="3" step="0.1" style="flex:1">
+    </div>
+    <div class="row">
+      <button class="btn" id="btn-leave">← Leave</button>
+      <button class="btn primary" id="btn-start">TAKE OFF</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="scr-pause" class="screen dim hidden">
+  <div class="panel col" style="max-width:340px">
+    <h2 id="pause-title">Paused</h2>
+    <button class="btn primary" id="btn-resume">RESUME</button>
+    <button class="btn small" id="btn-pause-mute">SOUND: ON</button>
+    <button class="btn small" id="btn-quit">QUIT FLIGHT</button>
+  </div>
+</div>
+
+<!-- Results -->
+<div id="scr-results" class="screen dim hidden">
+  <div class="panel col">
+    <h2 id="res-title">Landed!</h2>
+    <div id="res-stars"></div>
+    <div id="res-why"></div>
+    <ul id="res-stats"></ul>
+    <div class="row">
+      <button class="btn primary" id="btn-again">FLY AGAIN</button>
+      <button class="btn small" id="btn-menu">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ HUD (shown during flight) ════════ -->
+<div id="hud" class="hidden">
+  <!-- Progress bar across the full top -->
+  <div id="progress-bar">
+    <div id="progress-fill"></div>
+  </div>
+
+  <!-- Hull health (centred) -->
+  <div id="hull-bar">
+    <span id="hull-label">HULL</span>
+    <div id="hull-bg"><div id="hull-bar-fill"></div></div>
+    <span id="hull-pct">100%</span>
+  </div>
+
+  <!-- Time remaining (top right) -->
+  <div id="flight-info">
+    <span id="time-left">5:00</span>
+  </div>
+
+  <!-- Active event list (right side) -->
+  <div id="ev-list"></div>
+
+  <!-- No pilot warning (centre) -->
+  <div id="pilot-warn" class="hidden">⚠ Nobody is flying!</div>
+
+  <!-- Turbulence warning -->
+  <div id="turb-warn" class="hidden">TURBULENCE</div>
+
+  <!-- Target interaction prompt (bottom centre) -->
+  <div id="prompt" class="hidden"></div>
+
+  <!-- Held item (below prompt) -->
+  <div id="held-item"></div>
+
+  <!-- Message feed (bottom left) -->
+  <div id="msg-feed"></div>
+
+  <!-- Hull low flash overlay -->
+  <div id="hull-warn" class="hidden"></div>
+</div>
+
+<!-- Click-to-lock overlay -->
+<div id="click-to-play" class="hidden">
+  <button class="btn primary" style="font-size:clamp(18px,4vmin,26px);min-height:60px;padding:14px 32px">
+    CLICK TO PLAY
+  </button>
+  <p>Click anywhere to lock the mouse and start</p>
+</div>
+
+<!-- Touch controls overlay (shown only on touch devices via JS) -->
+<div id="touch-controls" class="hidden">
+  <div id="touch-lstick"><div id="touch-lknob"></div></div>
+  <button class="touch-btn" id="touch-e">E</button>
+  <button class="touch-btn" id="touch-use" style="font-size:11px">USE</button>
+  <button class="touch-btn" id="touch-drop" style="font-size:11px">DROP</button>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
