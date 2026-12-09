@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 2026-11-15: Apple Watch. The meta stops watchOS shrinking the page as if it were a 320px phone; the script marks
+     a watch (html.watch, window.ARCADE_WATCH: tiny screen, or ?watch=1 to test) so watch.css loads and the extras skip -->
+<meta name="disabled-adaptations" content="watch">
+<script>(function () { try { var a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height), w = window.innerWidth || 0, h = window.innerHeight || 0, t = navigator.maxTouchPoints > 0 || 'ontouchstart' in window; if (/Watch|watchOS/i.test(navigator.userAgent || '') || /[?&]watch=1/.test(location.search) || (a > 0 && a <= 340 && b <= 420) || (t && w > 0 && w <= 340 && h > 0 && h <= 420)) { window.ARCADE_WATCH = 1; document.documentElement.classList.add('watch', 'mob', 'mob-phone'); } } catch (e) {} })();</script>
+<script>
+// 2026-11-07: phones and tablets get their own layout (html.mob, see the end of arcade.css). It goes by the device,
+// not the window width, so desktops stay exactly as they were. ?mob=phone, ?mob=tab or ?mob=off forces one (tests).
+(function () {
+  var u = navigator.userAgent || '', c = document.documentElement.classList, f = '';
+  try { f = (/[?&]mob=(phone|tab|off)/.exec(location.search) || [])[1] || sessionStorage.getItem('arcade-mob') || ''; if (f) sessionStorage.setItem('arcade-mob', f); } catch (e) {}
+  var ipad = /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var phone = /iPhone|iPod|Windows Phone|BlackBerry|webOS|Android.+Mobile|Mobile.+Firefox/.test(u);
+  var tab = !phone && (ipad || /Android|Tablet|Silk|Kindle|PlayBook/.test(u));
+  if (f) { phone = f === 'phone'; tab = f === 'tab'; }
+  if (phone || tab) { c.add('mob'); c.add(phone ? 'mob-phone' : 'mob-tab'); }
+  var vh = function () { document.documentElement.style.setProperty('--vh', (window.innerHeight * 0.01) + 'px'); };
+  vh(); window.addEventListener('resize', vh);
+  // older browsers (iOS before 14) don't have replaceChildren, which the home page uses to list the games
+  if (window.Element && !Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { while (this.firstChild) this.removeChild(this.firstChild); for (var i = 0; i < arguments.length; i++) { var n = arguments[i]; this.appendChild(typeof n === 'string' ? document.createTextNode(n) : n); } };
+})();
+</script>
+<title>Players · The Arcade</title>
+<meta name="description" content="Everyone on The Arcade: find players, see their best scores, add friends and send messages.">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="The Arcade">
+<link rel="stylesheet" href="arcade.css?v=25">
+<style>
+.pl { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; margin-top: 20px; height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 460px; }
+.pl-side, .pl-main { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid #ffffff14; border-radius: 18px; overflow: hidden; }
+.pl-side { padding: 12px; gap: 10px; }
+.pl-side .field { width: 100%; flex: none; }
+.pl-side .seg { display: grid; grid-template-columns: repeat(4, minmax(max-content, 1fr)); gap: 3px; padding: 4px; border: 0; border-radius: 12px; background: #ffffff08; }
+.pl-side .seg button { position: relative; display: flex; align-items: center; justify-content: center; width: auto; height: auto; min-width: 0; padding: 7px 4px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--accent); color: #fff; }
+.seg .n { margin-left: 4px; line-height: 1.5; padding: 0 5px; border-radius: 999px; background: var(--accent-2); color: #04211b; font-size: 11px; }
+.seg .n[hidden] { display: none; }
+.pl-count { margin: 0 2px; color: var(--muted); font-size: 12px; }
+.pl-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.pl-bar .pl-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-bar .select { flex: none; }
+.pl-bar .select[hidden] { display: none; }
+.pl-bar .select select, .mob-phone .pl-bar .select select { width: auto; height: 30px; padding: 0 30px 0 12px; color: var(--text); font-size: 12px; font-weight: 600; }
+.pl-bar .select::after, .mob-phone .pl-bar .select::after { right: 12px; margin-right: 0; }
+.plist { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+.plist li { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; cursor: pointer; }
+.plist li:hover, .plist li:focus-visible { background: #ffffff0d; outline: none; }
+.plist li.sel { background: rgba(255, 255, 255, .08); }
+.plist .av { width: 32px; height: 32px; font-size: 14px; flex: none; }
+.plist .tx { flex: 1; min-width: 0; }
+.plist .tx b, .plist .tx small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plist .tx small { color: var(--muted); font-size: 12px; }
+.plist .tag { flex: none; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: #00d2a822; color: var(--accent-2); }
+.plist .tag.req { background: #f2b13433; color: #f2b134; }
+.dot-on { width: 9px; height: 9px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); flex: none; }
+.on-now { color: var(--accent-2) !important; font-weight: 700; }
+.dot-on.sb { background: #f5b942; box-shadow: 0 0 8px #f5b942; }
+.on-now.sb { color: #f5b942 !important; }
+.plist .un { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--accent-2); color: #04211b; font-size: 11px; font-weight: 800; text-align: center; }
+.plist .none, .plist .more { cursor: default; color: var(--muted); font-size: 13px; padding: 14px 8px; display: block; }
+.plist .more { cursor: pointer; text-align: center; color: var(--text); text-decoration: underline; }
+.pl-empty { margin: auto; padding: 30px; text-align: center; color: var(--muted); }
+.pl-empty b { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+.pl-empty .btn { margin-top: 14px; }
+.prof { overflow-y: auto; padding: 22px; }
+.prof-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.prof-head .av { width: 64px; height: 64px; font-size: 28px; flex: none; }
+.prof-head h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.prof-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.prof-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.prof-acts .btn { padding: 8px 14px; font-size: 14px; }
+.btn.ghost2 { background: transparent; border: 1px solid #ffffff2a; color: var(--text); box-shadow: none; }
+.btn.danger { background: transparent; border: 1px solid #e5484d66; color: #ff8a8a; box-shadow: none; }
+.prof h2 { margin: 26px 0 10px; font-size: 16px; }
+.scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.score { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #ffffff08; border: 1px solid #ffffff0f; min-width: 0; }
+.score img { width: 64px; height: 36px; object-fit: cover; border-radius: 6px; flex: none; background: #0004; }
+.score b, .score span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score b { font-size: 13px; }
+.score span { color: #ffd166; font-size: 13px; font-weight: 700; }
+.score.no span { color: var(--muted); font-weight: 500; }
+.score > div { min-width: 0; }
+.note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.fav { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 14px; background: linear-gradient(90deg, #ffd16614, #ffffff06); border: 1px solid #ffd16633; max-width: 520px; min-width: 0; }
+.fav img { width: 128px; height: 72px; object-fit: cover; border-radius: 9px; flex: none; background: #0004; }
+.fav > div { min-width: 0; }
+.fav b, .fav span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav b { font-size: 17px; }
+.fav span { color: #ffd166; font-size: 14px; font-weight: 700; margin-top: 2px; }
+.fav.no { background: #ffffff06; border-color: #ffffff0f; color: var(--muted); font-size: 14px; padding: 14px; }
+@media (max-width: 480px) { .fav img { width: 96px; height: 54px; } .fav b { font-size: 15px; } }
+.dm-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #ffffff12; }
+.dm-head .av { width: 32px; height: 32px; font-size: 14px; }
+.dm-head a { font-weight: 800; font-size: 17px; }
+.dm-head a:hover { text-decoration: underline; }
+.dm-head .dm-call { margin-left: auto; padding: 7px 12px; font-size: 13px; }
+.back { display: none; padding: 6px 10px; border-radius: 9px; border: 1px solid #ffffff22; background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.dm-log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.bub { max-width: min(75%, 520px); padding: 7px 11px; border-radius: 14px; background: #ffffff10; align-self: flex-start; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.4; }
+.bub.me { align-self: flex-end; background: var(--accent); color: #fff; }
+.bub time { display: block; font-size: 11px; opacity: .65; margin-top: 2px; }
+.dm-day { align-self: center; color: var(--muted); font-size: 12px; margin: 10px 0 4px; }
+.dm-send { display: flex; gap: 8px; padding: 10px; border-top: 1px solid #ffffff12; background: #ffffff05; }
+.dm-send .field { flex: 1; min-width: 0; }
+.dm-send .btn:disabled { opacity: .5; cursor: default; }
+.dm-note { margin: 0; padding: 0 14px 10px; background: #ffffff05; color: var(--muted); font-size: 12px; }
+.dm-older { align-self: center; margin-bottom: 6px; }
+/* group chats (2026-11-11) */
+.av.grp { background: #25252c; }
+.plist li.newgrp { color: var(--accent-2); font-weight: 800; }
+.plist li.newgrp .av { background: #00d2a822; color: var(--accent-2); }
+.bub .by { display: block; font-size: 12px; font-weight: 800; margin-bottom: 1px; color: hsl(var(--h, 260) 70% 72%); }
+.dm-head .grp-info { min-width: 0; display: flex; flex-direction: column; }
+.dm-head .grp-info small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-head .grp-acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.dm-head .grp-acts .btn { padding: 7px 11px; font-size: 13px; }
+.grp-form { overflow-y: auto; padding: 22px; display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
+.grp-form h1 { margin: 0; font-size: 24px; }
+.grp-form label { font-size: 13px; font-weight: 700; color: var(--muted); }
+.grp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.grp-chips button { border: 1px solid #ffffff22; background: #ffffff0a; color: var(--text); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.grp-chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.grp-row { display: flex; gap: 8px; }
+.grp-row .field { flex: 1; min-width: 0; }
+.grp-mem { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+.grp-mem a { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #ffffff0d; color: var(--text); }
+.grp-mem a.own::after { content: ' 👑'; }
+@media (max-width: 760px) {
+  .pl { grid-template-columns: minmax(0, 1fr); height: calc(100vh - 128px); height: calc(100dvh - 128px); margin-top: 12px; }
+  .pl.detail .pl-side { display: none; }
+  .pl:not(.detail) .pl-main { display: none; }
+  .back { display: inline-block; }
+  .prof { padding: 16px; }
+  .prof-head .back { order: -1; width: 100%; max-width: 90px; }
+}
+</style>
+<script>if (window.ARCADE_WATCH) document.write('<link rel="stylesheet" href="watch.css?v=2">');</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img class="logo" src="logo.svg" alt="">The Arcade</a>
+  <nav class="tabs" aria-label="Sections">
+    <a class="tab" href="index.html">Games</a>
+    <a class="tab" href="chat.html"><span class="wide">Global chat</span><span class="narrow">Chat</span></a>
+    <a class="tab on" href="players.html" aria-current="page">Players <b id="plN" class="tab-n" hidden></b></a>
+    <a class="tab" href="social.html">Social</a>
+    <a class="tab" href="support.html">Support</a>
+    <a class="tab" href="app/">Software</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="pl" id="pl">
+    <aside class="pl-side" aria-label="Players">
+      <input id="q" class="field" type="search" placeholder="Search players…" aria-label="Search players" autocomplete="off" spellcheck="false">
+      <div class="seg" role="tablist">
+        <button type="button" data-v="all" class="on" role="tab">All</button>
+        <button type="button" data-v="friends" role="tab">Friends</button>
+        <button type="button" data-v="req" role="tab">Requests<span class="n" id="nReq" hidden></span></button>
+        <button type="button" data-v="dm" role="tab">Chats<span class="n" id="nUn" hidden></span></button>
+      </div>
+      <div class="pl-bar">
+        <p class="pl-count" id="plCount" role="status">Loading players…</p>
+        <label class="select" id="sortWrap" title="Sort players">
+          <select id="sort" aria-label="Sort players">
+            <option value="seen">Last online</option>
+            <option value="new">Newest joined</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
+      <ul class="plist" id="list"></ul>
+    </aside>
+    <section class="pl-main" id="main" aria-live="polite">
+      <div class="pl-empty"><b>Find a player</b>Pick someone from the list to see their best score in every game.</div>
+    </section>
+  </div>
+</main>
+
+<script src="games.js?v=311"></script>
+<script src="account.js?v=49"></script>
+<script src="assistant.js?v=7"></script>
+<script src="console.js?v=6"></script>
+<script src="call.js?v=8"></script>
+<script src="typing.js?v=2"></script>
+<script src="avatars.js?v=1"></script>
+<script src="voice.js?v=5"></script>
+<script>window.ArcadeTyping = window.ArcadeTyping || (() => { const nop = () => ({ input() {}, stop() {} }); return { dm: nop, group: nop, heard() {}, list: () => [], label: () => '', line: () => document.createElement('div'), watch() {}, refresh() {} }; })(); // typing.js didn't load: chats work without it</script>
+<script>
+// Players (2026-11-06): every account on the arcade, their best score in each game, friends and private messages.
+// Everything comes from the arcade's server (realtime-worker: /acct/players, /acct/player, /acct/social,
+// /acct/friend, /acct/block, /acct/dm, and a hibernating WebSocket at /acct/ws for live updates while this page is
+// open). Nothing here polls. Text from other players is only ever shown with textContent.
+const $ = id => document.getElementById(id);
+const A = window.ArcadeAccount;
+const api = (p, o) => A.api(p, o);
+const signedIn = () => A.kind() === 'online';
+const myName = () => (signedIn() && A.name()) || '';
+const lc = s => String(s).toLowerCase();
+const BAD = /\b(f+u+c+k+\w*|f+u+k+\w*|s+h+i+t+\w*|b+i+t+c+h+\w*|c+u+n+t+\w*|d+i+c+k+s?\b|p+u+s+s+y+\w*|a+s+s+h+o+l+e+\w*|bastard\w*|slut\w*|whore\w*|nigg\w*|n+i+g+a+\w*|fag\w*|retard\w*|twat\w*|wank\w*|porn\w*|penis\w*|vagina\w*|rape\w*)/gi;
+const tidy = s => String(s).replace(/\s+/g, ' ').trim().replace(BAD, w => w[0] + '*'.repeat(w.length - 1));
+const plain = s => String(s).replace(/\s+/g, ' ').trim(); // messages are shown uncensored
+const vprev = t => window.ArcadeVoice ? ArcadeVoice.preview(plain(t || '')) : plain(t || '');
+const hue = id => { let h = 0; for (const c of lc(id)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function avatar(n) { const s = el('span', 'av', (n.match(/[a-z0-9]/i) || [n[0]])[0].toUpperCase()); s.setAttribute('aria-hidden', 'true'); s.style.setProperty('--h', hue(n)); if (window.ArcadeAvatars) ArcadeAvatars.fill(s, n); return s; }
+const joined = ts => ts ? 'Joined ' + new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const clock = ts => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const lastOn = ts => { if (!ts) return ''; const d = (Date.now() - ts) / 60000; return 'Last online ' + (d < 10 ? 'just now' : d < 60 ? Math.round(d) + ' min ago' : d < 1440 ? Math.round(d / 60) + (Math.round(d / 60) === 1 ? ' hour ago' : ' hours ago') : Math.round(d / 1440) < 2 ? 'yesterday' : Math.round(d / 1440) + ' days ago'); };
+const seenOf = k => { const p = players.find(x => lc(x[0]) === k); return p ? p[3] || 0 : 0; };
+const ago = ts => { const d = (Date.now() - ts) / 1000; return d < 60 ? 'now' : d < 3600 ? Math.floor(d / 60) + 'm' : d < 86400 ? Math.floor(d / 3600) + 'h' : Math.floor(d / 86400) + 'd'; };
+
+let online = {};           // lower-case name -> game id, from the arcade's presence channel
+let standby = {};          // lower-case name -> true when they're online but their tab is in the background (2026-11-25)
+// what to show after a name that's online: Standby when every page of theirs is in a background tab
+const onStatus = n => standby[lc(n)] ? 'Standby' : where(online[lc(n)]);
+const where = g => g === 'home' || g === 'players' || g === 'chat' ? (g === 'chat' ? 'In the Global chat' : 'Online') : 'Playing ' + ((GAMES.find(x => x.id === g) || {}).title || 'a game');
+let players = [];          // [[name, created, hasScores], ...]
+let soc = null;            // { f, c, b } for the signed-in player
+// Sort for the All list (2026-11-25): Last online until the player picks something else, then their pick is kept.
+const SORTS = ['seen', 'new', 'name'];
+let sortBy = (() => { try { const v = localStorage.getItem('arcade-players-sort'); return SORTS.includes(v) ? v : 'seen'; } catch (e) { return 'seen'; } })();
+let view = 'all', limit = 200, cur = null; // cur = { kind: 'p' | 'dm', k, n }
+const nameOf = k => { const p = players.find(x => lc(x[0]) === k); return p ? p[0] : (soc && ((soc.f[k] && soc.f[k].n) || (soc.c[k] && soc.c[k].n))) || k; };
+
+// ---------- the list on the left ----------
+function counts() {
+  const req = soc ? Object.values(soc.f).filter(x => x.st === 'in').length : 0, un = soc ? Object.values(soc.c).reduce((n, c) => n + (c.un || 0), 0) : 0;
+  $('nReq').textContent = req; $('nReq').hidden = !req;
+  $('nUn').textContent = un; $('nUn').hidden = !un;
+  if (soc) A.setSocial({ req, un });
+}
+function item(n, sub, extra) {
+  const li = el('li'), tx = el('div', 'tx');
+  li.tabIndex = 0;
+  tx.append(el('b', '', n));
+  if (sub) tx.append(el('small', '', sub));
+  li.append(avatar(n), tx);
+  if (online[lc(n)] && tx.lastChild.tagName === 'SMALL') { tx.lastChild.textContent = onStatus(n); tx.lastChild.className = standby[lc(n)] ? 'on-now sb' : 'on-now'; }
+  if (online[lc(n)]) { const d = el('span', standby[lc(n)] ? 'dot-on sb' : 'dot-on'); d.title = standby[lc(n)] ? 'Standby: online, but not on the tab right now' : 'Online now'; li.append(d); }
+  if (extra) li.append(extra);
+  return li;
+}
+function tagFor(k) {
+  const f = soc && soc.f[k];
+  if (!f) return null;
+  return f.st === 'f' ? el('span', 'tag', 'Friend') : f.st === 'in' ? el('span', 'tag req', 'Wants to be friends') : el('span', 'tag req', 'Sent');
+}
+function needAccount(what) {
+  const d = el('div', 'pl-empty');
+  d.append(el('b', '', 'Make an account first'), document.createTextNode('You need an online Arcade account to ' + what + '. It’s free: just a username and a password.'));
+  const b = el('button', 'btn', 'Make an account'); b.type = 'button'; b.onclick = () => A.welcome('signup');
+  d.append(el('br'), b);
+  return d;
+}
+function renderList() {
+  const q = lc($('q').value.trim()), out = [], ul = $('list');
+  let rows = [];
+  $('sortWrap').hidden = view !== 'all';
+  if (view === 'all') {
+    const exact = p => q && lc(p[0]) === q ? 1 : 0, byName = (a, b) => lc(a[0]).localeCompare(lc(b[0]));
+    const cmp = sortBy === 'name' ? byName
+      : sortBy === 'new' ? (a, b) => (b[1] || 0) - (a[1] || 0) || byName(a, b)
+      : (a, b) => !!online[lc(b[0])] - !!online[lc(a[0])] || (b[3] || 0) - (a[3] || 0) || byName(a, b); // online now first, then most recently online
+    rows = players.filter(p => !q || lc(p[0]).includes(q)).sort((a, b) => exact(b) - exact(a) || cmp(a, b))
+      .map(p => ({ k: lc(p[0]), n: p[0], sub: (lc(p[0]) === lc(myName()) ? 'You · ' : '') + (lastOn(p[3]) || joined(p[1])), kind: 'p' }));
+    const on = players.filter(p => online[lc(p[0])]).length;
+    $('plCount').textContent = players.length ? (q ? rows.length + ' of ' : '') + players.length + (players.length === 1 ? ' player' : ' players') + ' · ' + on + ' online' : 'No players yet';
+  } else if (!signedIn()) {
+    $('plCount').textContent = '';
+    ul.replaceChildren(el('li', 'none', 'Sign in to an online account to add friends and send messages.'));
+    return;
+  } else if (view === 'friends' || view === 'req') {
+    rows = Object.entries(soc ? soc.f : {}).filter(([k, f]) => (view === 'friends' ? f.st === 'f' : f.st !== 'f') && (!q || k.includes(q)))
+      .sort((a, b) => (view === 'req' ? (a[1].st === 'in' ? 0 : 1) - (b[1].st === 'in' ? 0 : 1) : 0) || a[0].localeCompare(b[0]))
+      .map(([k, f]) => ({ k, n: f.n, sub: f.st === 'in' ? 'Wants to be your friend' : f.st === 'out' ? 'Request sent' : '', kind: 'p' }));
+    $('plCount').textContent = view === 'friends' ? rows.length + (rows.length === 1 ? ' friend' : ' friends') : rows.length ? 'Friend requests' : '';
+  } else {
+    rows = Object.entries(soc ? soc.c : {}).filter(([k, c]) => !q || k.includes(q) || lc(c.n || '').includes(q)).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
+      .map(([k, c]) => c.g ? { k, n: c.n, id: k.slice(2), sub: (c.me ? 'You: ' : c.by ? c.by + ': ' : '') + vprev(c.t), kind: 'g', un: c.un, ts: c.ts }
+        : { k, n: c.n, sub: (c.me ? 'You: ' : '') + vprev(c.t), kind: 'dm', un: c.un, ts: c.ts });
+    $('plCount').textContent = rows.length ? 'Private and group chats' : '';
+    const ng = item('New group chat', 'Up to 15 people'); ng.classList.add('newgrp'); ng.querySelector('.av').textContent = '+';
+    ng.onclick = () => go('new', 'group'); ng.onkeydown = e => { if (e.key === 'Enter') go('new', 'group'); };
+    if (cur && cur.kind === 'new') ng.classList.add('sel');
+    out.push(ng);
+  }
+  for (const r of rows.slice(0, limit)) {
+    let extra = null;
+    if (r.kind === 'dm' || r.kind === 'g') { extra = r.un ? el('span', 'un', r.un) : el('small', 'pl-count', ago(r.ts)); }
+    else if (view === 'all') extra = tagFor(r.k);
+    const li = item(r.n, r.sub, extra), dest = r.kind === 'g' ? r.id : r.n;
+    if (r.kind === 'g') { const av = li.querySelector('.av'); av.textContent = '👥'; av.classList.add('grp', 'x'); av.classList.remove('av-pic'); av.style.backgroundImage = ''; }
+    if (cur && cur.k === r.k && (cur.kind === r.kind || view === 'all')) li.classList.add('sel');
+    li.onclick = () => go(r.kind, dest);
+    li.onkeydown = e => { if (e.key === 'Enter') go(r.kind, dest); };
+    out.push(li);
+  }
+  if (rows.length > limit) { const m = el('li', 'more', 'Show more (' + (rows.length - limit) + ')'); m.onclick = () => { limit += 300; renderList(); }; out.push(m); }
+  if (!rows.length) out.push(el('li', 'none', view === 'all' ? (players.length ? 'Nobody matches that.' : '') : view === 'friends' ? 'No friends yet. Find someone in All and press Add friend.' : view === 'req' ? 'No friend requests right now.' : 'No chats yet. Open someone’s profile and press Message, or start a group chat.'));
+  ul.replaceChildren(...out);
+}
+for (const b of document.querySelectorAll('.seg button')) b.onclick = () => setView(b.dataset.v);
+function setView(v) {
+  view = v; limit = 200;
+  for (const b of document.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.v === v);
+  renderList();
+}
+$('q').addEventListener('input', () => { limit = 200; renderList(); });
+$('sort').value = sortBy;
+$('sort').addEventListener('change', () => { sortBy = SORTS.includes($('sort').value) ? $('sort').value : 'seen'; try { localStorage.setItem('arcade-players-sort', sortBy); } catch (e) {} limit = 200; $('list').scrollTop = 0; renderList(); });
+
+// ---------- a player's profile ----------
+const quitTyping = () => { if (dm && dm.tx) dm.tx.stop(); };
+addEventListener('pagehide', () => quitTyping());
+const backBtn = () => { const b = el('button', 'back', '← Back'); b.type = 'button'; b.onclick = () => { quitTyping(); history.replaceState(null, '', location.pathname + location.search); cur = null; $('pl').classList.remove('detail'); renderList(); }; return b; };
+function go(kind, n) {
+  const h = '#' + kind + '=' + encodeURIComponent(n);
+  if (location.hash !== h) history.replaceState(null, '', h);
+  route();
+}
+function route() {
+  const m = location.hash.match(/^#(p|dm|g|new)=([^&]+)/);
+  if (!m) { cur = null; $('pl').classList.remove('detail'); return; }
+  let n = ''; try { n = decodeURIComponent(m[2]); } catch (e) {}
+  if (m[1] === 'g') { if (!/^[0-9a-f]{4,16}$/.test(n)) return; $('pl').classList.add('detail'); if (view !== 'dm') setView('dm'); openGroup(n); return; }
+  if (m[1] === 'new') { $('pl').classList.add('detail'); newGroup(); return; }
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) return;
+  $('pl').classList.add('detail');
+  if (m[1] === 'dm') openDm(n); else openProfile(n);
+}
+addEventListener('hashchange', route);
+
+let profSeq = 0;
+function openProfile(n) {
+  const k = lc(n), seq = ++profSeq;
+  cur = { kind: 'p', k, n: nameOf(k) };
+  renderList();
+  const box = el('div', 'prof');
+  box.append(el('p', 'note', 'Loading ' + nameOf(k) + '…'));
+  $('main').replaceChildren(box);
+  api('player?name=' + encodeURIComponent(n)).then(r => {
+    if (seq !== profSeq) return;
+    if (r.status === 404) { box.replaceChildren(backBtn(), el('div', 'pl-empty', 'There’s no player called ' + n + '.')); return; }
+    if (r.status !== 200) { box.replaceChildren(backBtn(), el('div', 'pl-empty', 'Couldn’t load this profile. Check your connection.')); return; }
+    cur.n = r.n;
+    drawProfile(box, r);
+  });
+}
+function drawProfile(box, r) {
+  const k = lc(r.n), mine = k === lc(myName()), head = el('div', 'prof-head'), t = el('div');
+  const st = el('p', '', [joined(r.c), mine ? 'This is you' : ''].filter(Boolean).join(' · '));
+  if (online[k]) { const o = el('span', standby[k] ? 'on-now sb' : 'on-now', ' · ● ' + onStatus(r.n)); if (standby[k]) o.title = 'Online, but not on the tab right now'; st.append(o); }
+  else if (r.seen && !mine) st.append(document.createTextNode(' · ' + lastOn(r.seen)));
+  const h1 = el('h1', '', r.n), tag = window.profileTag && profileTag(r.n); if (tag) h1.append(tag);
+  t.append(h1, st);
+  head.append(backBtn(), avatar(r.n), t);
+  const acts = el('div', 'prof-acts');
+  const btn = (text, cls, fn) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.onclick = () => { b.disabled = true; Promise.resolve(fn()).finally(() => { b.disabled = false; }); }; acts.append(b); return b; };
+  if (!mine) {
+    if (!signedIn()) btn('Add friend', '', () => A.welcome('signup'));
+    else {
+      const f = soc && soc.f[k], blocked = soc && soc.b[k];
+      if (!f) btn('Add friend', '', () => friend(r.n, 'add'));
+      else if (f.st === 'in') { btn('Accept friend request', '', () => friend(r.n, 'add')); btn('Decline', 'ghost2', () => friend(r.n, 'remove')); }
+      else if (f.st === 'out') btn('Cancel friend request', 'ghost2', () => friend(r.n, 'remove'));
+      else btn('Remove friend', 'ghost2', () => { if (confirm('Remove ' + r.n + ' from your friends?')) return friend(r.n, 'remove'); });
+      btn('Message', blocked ? 'ghost2' : '', () => go('dm', r.n));
+      if (!blocked) btn(window.ArcadeCall && ArcadeCall.canAdd() ? '📹 Add to call' : '📹 Video call', '', () => window.ArcadeCall && ArcadeCall.start(r.n));
+      btn(blocked ? 'Unblock' : 'Block', 'danger', () => { if (blocked || confirm('Block ' + r.n + '? They won’t be able to message you or send you friend requests. They aren’t told.')) return block(r.n, !blocked); });
+    }
+  }
+  const s = r.s || {}, have = GAMES.filter(g => s[g.id]), not = GAMES.filter(g => !s[g.id]);
+  const grid = el('div', 'scores');
+  const card = (g, text) => {
+    const a = el('a', 'score' + (text ? '' : ' no')), img = el('img'), d = el('div');
+    a.href = 'play.html?game=' + encodeURIComponent(g.id); img.src = g.thumb; img.alt = ''; img.loading = 'lazy';
+    d.append(el('b', '', g.title), el('span', '', text || 'Not played yet'));
+    a.append(img, d); return a;
+  };
+  for (const g of have) grid.append(card(g, tidy(s[g.id])));
+  for (const g of not) grid.append(card(g, ''));
+  // 2026-11-16: the game this player has spent the most time on (s['most-played'] = '<game id>:<minutes>', sent by account.js)
+  const mp = String(s['most-played'] || '').match(/^([a-z0-9-]+):(\d+)$/), fg = mp && GAMES.find(g => g.id === mp[1]);
+  const playedFor = m => { if (m < 10) return 'Under 10 min played'; if (m < 60) return m + ' min played'; const h = m >= 600 ? Math.round(m / 60) : Math.round(m / 6) / 10; return h + (h === 1 ? ' hour played' : ' hours played'); };
+  let fav;
+  if (fg) {
+    const a = el('a', 'fav'), img = el('img'), d = el('div');
+    a.href = 'play.html?game=' + encodeURIComponent(fg.id); img.src = fg.thumb; img.alt = ''; img.loading = 'lazy';
+    d.append(el('b', '', fg.title), el('span', '', playedFor(+mp[2])));
+    a.append(img, d); fav = a;
+  } else fav = el('div', 'fav no', mine ? 'Play any game for a minute and your most played game shows up here.' : 'Nothing yet. It shows up after ' + r.n + ' plays a game.');
+  const h2 = el('h2', '', 'Best scores');
+  box.replaceChildren(head);
+  if (acts.childNodes.length) box.append(acts);
+  box.append(el('h2', '', 'Most played'), fav, h2, grid);
+  box.append(el('p', 'note', !r.at ? (mine ? 'Your scores show up here after your account syncs. Play a game and come back.' : r.n + ' hasn’t synced any scores yet. They show up the next time ' + r.n + ' visits the arcade.')
+    : 'Updated ' + new Date(r.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '. Scores come from the player’s own saves.'));
+}
+function friend(n, op) {
+  return api('friend', { method: 'POST', auth: true, body: { op, name: n } }).then(r => {
+    if (r.status !== 200) { alert(r.error === 'too_many' ? 'You have the most friends allowed (300).' : r.error === 'no_account' ? 'That account doesn’t exist any more.' : 'Couldn’t do that. Check your connection and try again.'); return; }
+    if (soc) { if (r.v) soc.f[lc(n)] = r.v; else delete soc.f[lc(n)]; if (op === 'add') delete soc.b[lc(n)]; }
+    refreshCur();
+  });
+}
+function block(n, on) {
+  return api('block', { method: 'POST', auth: true, body: { name: n, on } }).then(r => {
+    if (r.status !== 200) { alert('Couldn’t do that. Check your connection and try again.'); return; }
+    return loadSocial();
+  });
+}
+function refreshCur() {
+  counts(); renderList();
+  if (cur && cur.kind === 'p') { const box = $('main').querySelector('.prof'); api('player?name=' + encodeURIComponent(cur.n)).then(r => { if (r.status === 200 && cur && cur.k === lc(r.n) && cur.kind === 'p' && box.isConnected) drawProfile(box, r); }); }
+}
+
+// ---------- private messages ----------
+let dm = null; // { k, n, msgs, more, log }
+function openDm(n) {
+  quitTyping();
+  const k = lc(n);
+  cur = { kind: 'dm', k, n: nameOf(k) };
+  renderList();
+  if (!signedIn()) { $('main').replaceChildren(needAccount('send private messages')); return; }
+  const head = el('div', 'dm-head'), link = el('a', '', nameOf(k)), log = el('div', 'dm-log'), form = el('form', 'dm-send'), inp = el('input', 'field'), send = el('button', 'btn', 'Send');
+  link.href = '#p=' + encodeURIComponent(nameOf(k));
+  head.append(backBtn(), avatar(nameOf(k)), link);
+  if (!(soc && soc.b[k])) { // video call from the chat too (anyone you haven't blocked)
+    const call = el('button', 'btn dm-call', window.ArcadeCall && ArcadeCall.canAdd() ? '📹 Add to call' : '📹 Video call'); call.type = 'button'; call.title = 'Video call ' + nameOf(k);
+    call.onclick = () => window.ArcadeCall && ArcadeCall.start(nameOf(k)); head.append(call);
+  }
+  inp.maxLength = 500; inp.placeholder = 'Message ' + nameOf(k) + '…'; inp.setAttribute('aria-label', 'Message'); inp.autocomplete = 'off'; inp.enterKeyHint = 'send';
+  send.type = 'submit';
+  form.append(inp, send);
+  const note = el('p', 'dm-note', soc && soc.b[k] ? 'You blocked ' + nameOf(k) + '. Unblock them on their profile to send messages.' : 'Only you and ' + nameOf(k) + ' can see this chat. Be kind, and never share passwords or personal details.');
+  const typ = ArcadeTyping.line(k), tx = ArcadeTyping.dm(() => (dm && dm.k === k ? dm.n : nameOf(k)));
+  inp.oninput = () => tx.input(inp.value);
+  $('main').replaceChildren(head, log, typ, form, note);
+  log.append(el('p', 'note', 'Loading…'));
+  dm = { k, n: nameOf(k), msgs: [], more: false, log, tx };
+  if (window.ArcadeVoice) { dm.reply = ArcadeVoice.replyBar(form, inp); send.before(ArcadeVoice.button(inp, form)); }
+  api('dm?with=' + encodeURIComponent(n), { auth: true }).then(r => {
+    if (!dm || dm.k !== k) return;
+    if (r.status !== 200) { log.replaceChildren(el('p', 'note', r.status === 404 ? 'There’s no player called ' + n + '.' : 'Couldn’t load the messages. Check your connection.')); return; }
+    dm.n = r.n; dm.msgs = r.msgs; dm.more = r.more; dm.rd = r.rd || {};
+    link.textContent = r.n;
+    if (soc && soc.c[k]) { soc.c[k].un = 0; counts(); renderList(); }
+    drawDm(true);
+  });
+  let sending = false;
+  form.onsubmit = e => {
+    e.preventDefault();
+    const text = plain(inp.value).slice(0, 500);
+    if (!text || sending) return;
+    sending = true; send.disabled = true;
+    api('dm', { method: 'POST', auth: true, body: { to: dm.n, text } }).then(r => {
+      sending = false; send.disabled = false;
+      if (r.status !== 200) { alert(r.error === 'slow' ? 'Slow down a little.' : r.error === 'banned_link' ? 'Links and that word aren’t allowed in the chat.' : r.error === 'you_blocked' ? 'You blocked this player. Unblock them on their profile first.' : r.error === 'no_account' ? 'That account doesn’t exist any more.' : 'Not sent. Check your connection and try again.'); return; }
+      inp.value = ''; tx.stop();
+      gotDm(k, r.n, r.m);
+      inp.focus();
+    });
+  };
+  setTimeout(() => inp.focus(), 50);
+}
+function drawDm(bottom) {
+  const log = dm.log, frag = document.createDocumentFragment();
+  if (dm.more) { const b = el('button', 'btn ghost2 dm-older', 'Load older messages'); b.type = 'button'; b.onclick = older; frag.append(b); }
+  let day = '';
+  for (const m of dm.msgs) {
+    const d = new Date(m.ts).toDateString();
+    if (d !== day) { day = d; frag.append(el('div', 'dm-day', new Date(m.ts).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }))); }
+    const b = el('div', 'bub' + (m.f ? ' me' : '')), t = el('time', '', clock(m.ts));
+    if (dm.g && !m.f && m.by) { const by = el('span', 'by', m.by); by.style.setProperty('--h', hue(m.by)); b.append(by); }
+    if (window.ArcadeVoice) { b.append(ArcadeVoice.content(plain(m.t)), t); if (dm.reply) { const who = m.f ? myName() : (m.by || dm.n), rt = m.t; t.after(ArcadeVoice.replyBtn(() => dm.reply.set(who, rt))); } } else b.append(document.createTextNode(plain(m.t)), t);
+    frag.append(b);
+  }
+  if (window.ArcadeVoice) { // read receipts
+    const g = dm.g && soc && soc.c[dm.k], names = dm.g ? (g ? g.mem.filter(n => lc(n) !== lc(myName())) : []) : [dm.n];
+    const sn = ArcadeVoice.seen(dm.msgs, dm.rd, names, !!dm.g); if (sn) frag.append(sn);
+  }
+  if (!dm.msgs.length) frag.append(el('p', 'note', dm.g ? 'No messages yet. Say hi to the group!' : 'No messages yet. Say hi!'));
+  const keepFrom = log.scrollHeight - log.scrollTop;
+  log.replaceChildren(frag);
+  if (bottom) log.scrollTop = log.scrollHeight; else log.scrollTop = log.scrollHeight - keepFrom;
+}
+function older() {
+  const d = dm, first = d.msgs[0];
+  if (!first) return;
+  api((d.g ? 'group?id=' + d.g : 'dm?with=' + encodeURIComponent(d.n)) + '&before=' + first.q, { auth: true }).then(r => {
+    if (dm !== d || r.status !== 200) return;
+    d.msgs = r.msgs.concat(d.msgs); d.more = r.more; drawDm(false);
+  });
+}
+let readT = 0;
+function gotDm(k, n, m) {
+  if (!m.f) ArcadeTyping.heard(k, n, true);
+  if (soc) {
+    const c = soc.c[k] || (soc.c[k] = { n, un: 0 });
+    c.n = n; c.ts = m.ts; c.t = m.t.slice(0, 80); c.me = m.f;
+    const open = dm && dm.k === k && cur && cur.kind === 'dm' && !document.hidden;
+    if (!m.f && !open) c.un = (c.un || 0) + 1;
+    if (!m.f && open) { clearTimeout(readT); readT = setTimeout(() => api('dm?with=' + encodeURIComponent(n) + '&before=1', { auth: true }), 1500); } // marks it read
+  }
+  if (dm && dm.k === k && !dm.msgs.some(x => x.id === m.id && x.f === m.f)) {
+    const near = dm.log.scrollHeight - dm.log.scrollTop - dm.log.clientHeight < 120;
+    dm.msgs.push(m); drawDm(near || m.f);
+  }
+  counts(); renderList();
+}
+
+// ---------- group chats (2026-11-11) ----------
+// A group is the conversation 'g~<id>' (soc.c) with its name, members (mem) and who made it (own); /acct/group does the rest.
+const GROUP_MAX = 15;
+const grpErr = r => r.error === 'banned_link' ? 'Links and that word aren’t allowed in the chat.' : r.error === 'too_many' ? 'A group chat can have up to ' + GROUP_MAX + ' people.' : r.error === 'slow' ? 'Slow down a little.' : r.error === 'no_one' ? 'None of those players could be added (they may have blocked you, or the names are wrong).' : r.error === 'not_found' ? 'You’re not in that group chat any more.' : 'Couldn’t do that. Check your connection and try again.';
+// pick people: your friends as buttons, or type any name
+function picker(box, taken, onChange) {
+  const chosen = new Map(), chips = el('div', 'grp-chips'), row = el('div', 'grp-row'), inp = el('input', 'field'), add = el('button', 'btn ghost2', 'Add');
+  inp.placeholder = 'Any player’s name'; inp.maxLength = 16; inp.autocomplete = 'off'; inp.spellcheck = false; add.type = 'button';
+  row.append(inp, add);
+  const draw = () => {
+    const friends = Object.values(soc ? soc.f : {}).filter(f => f.st === 'f' && !taken.has(lc(f.n))).map(f => f.n);
+    const all = [...new Set(friends.concat([...chosen.values()]))];
+    chips.replaceChildren(...all.map(n => { const b = el('button', chosen.has(lc(n)) ? 'on' : '', (chosen.has(lc(n)) ? '✓ ' : '') + n); b.type = 'button'; b.onclick = () => { if (chosen.has(lc(n))) chosen.delete(lc(n)); else chosen.set(lc(n), n); draw(); }; return b; }));
+    if (!all.length) chips.append(el('span', 'note', 'Type a player’s name to add them.'));
+    onChange(chosen);
+  };
+  const typed = () => { const n = inp.value.trim(); if (!/^[A-Za-z0-9_]{3,16}$/.test(n) || lc(n) === lc(myName()) || taken.has(lc(n))) { inp.focus(); return; } chosen.set(lc(n), n); inp.value = ''; draw(); };
+  add.onclick = typed; inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); typed(); } };
+  box.append(chips, row); draw();
+  return chosen;
+}
+function newGroup() {
+  cur = { kind: 'new', k: 'new' }; dm = null; renderList();
+  if (!signedIn()) { $('main').replaceChildren(needAccount('make group chats')); return; }
+  const f = el('form', 'grp-form'), name = el('input', 'field'), go2 = el('button', 'btn', 'Make the group chat'), err = el('p', 'note');
+  name.placeholder = 'Group name'; name.maxLength = 40; name.required = true; go2.type = 'submit';
+  f.append(backBtn(), el('h1', '', 'New group chat'), el('label', '', 'Name'), name, el('label', '', 'People (up to ' + (GROUP_MAX - 1) + ', plus you)'));
+  const pick = el('div'); f.append(pick);
+  const chosen = picker(pick, new Set([lc(myName())]), ch => { go2.textContent = ch.size ? 'Make the group chat with ' + ch.size + (ch.size === 1 ? ' person' : ' people') : 'Make the group chat'; });
+  f.append(go2, err);
+  f.onsubmit = e => {
+    e.preventDefault(); err.textContent = '';
+    const n = tidy(name.value).slice(0, 40), mem = [...chosen.values()];
+    if (!n) { name.focus(); return; }
+    if (!mem.length) { err.textContent = 'Pick at least one person.'; return; }
+    if (mem.length > GROUP_MAX - 1) { err.textContent = 'A group chat can have up to ' + GROUP_MAX + ' people.'; return; }
+    go2.disabled = true;
+    api('group', { method: 'POST', auth: true, body: { op: 'make', name: n, mem } }).then(r => {
+      go2.disabled = false;
+      if (r.status !== 200) { err.textContent = grpErr(r); return; }
+      soc.c[r.k] = r.c; counts();
+      if (r.skipped && r.skipped.length) alert('Couldn’t add ' + r.skipped.join(', ') + '.');
+      go('g', r.k.slice(2));
+    });
+  };
+  $('main').replaceChildren(f); setTimeout(() => name.focus(), 50);
+}
+function openGroup(id) {
+  quitTyping();
+  const k = 'g~' + id, c = soc && soc.c[k];
+  cur = { kind: 'g', k, n: c ? c.n : 'Group' };
+  renderList();
+  if (!signedIn()) { $('main').replaceChildren(needAccount('use group chats')); return; }
+  if (!soc) { $('main').replaceChildren(el('div', 'pl-empty', 'Loading…')); return; }
+  if (!c) { $('main').replaceChildren(backBtn(), el('div', 'pl-empty', 'You’re not in that group chat.')); return; }
+  const head = el('div', 'dm-head'), av = avatar('G'), info = el('div', 'grp-info'), title = el('b', '', c.n), sub = el('small'), acts = el('div', 'grp-acts');
+  av.textContent = '👥'; av.classList.add('grp');
+  info.append(title, sub); head.append(backBtn(), av, info, acts);
+  const mem = el('div', 'grp-mem'), log = el('div', 'dm-log'), form = el('form', 'dm-send'), inp = el('input', 'field'), send = el('button', 'btn', 'Send');
+  const abtn = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.type = 'button'; b.onclick = fn; acts.append(b); return b; };
+  abtn('📹 Call the group', '', () => { const g = soc.c[k]; if (!g || !window.ArcadeCall) return; const who = g.mem.filter(n => lc(n) !== lc(myName())); ArcadeCall.start(who, g.n); });
+  abtn('➕ Add', 'ghost2', () => addPeople(id));
+  abtn('✏️', 'ghost2', () => { const g = soc.c[k]; const n = prompt('New name for the group chat:', g ? g.n : ''); if (!n || !tidy(n)) return; api('group', { method: 'POST', auth: true, body: { op: 'rename', id, name: tidy(n).slice(0, 40) } }).then(r => { if (r.status !== 200) alert(grpErr(r)); else { soc.c[k] = r.c; drawGroupHead(); renderList(); } }); }).title = 'Rename';
+  abtn('Leave', 'danger', () => { if (!confirm('Leave this group chat? Its messages go from your list.')) return; api('group', { method: 'POST', auth: true, body: { op: 'leave', id } }).then(r => { if (r.status !== 200 && r.error !== 'not_found') { alert(grpErr(r)); return; } delete soc.c[k]; counts(); history.replaceState(null, '', location.pathname + location.search); cur = null; dm = null; $('pl').classList.remove('detail'); $('main').replaceChildren(el('div', 'pl-empty', 'You left the group chat.')); renderList(); }); });
+  inp.maxLength = 500; inp.placeholder = 'Message the group…'; inp.setAttribute('aria-label', 'Message'); inp.autocomplete = 'off'; inp.enterKeyHint = 'send'; send.type = 'submit';
+  form.append(inp, send);
+  const inGrp = n => { const g = soc && soc.c[k]; return !!g && g.mem.some(x => lc(x) === lc(n)); };
+  const typ = ArcadeTyping.line(k, inGrp), tx = ArcadeTyping.group(id, () => { const g = soc && soc.c[k]; return g ? g.mem : []; });
+  inp.oninput = () => tx.input(inp.value);
+  $('main').replaceChildren(head, mem, log, typ, form, el('p', 'dm-note', 'Everyone in this group chat can see these messages. Be kind, and never share passwords or personal details.'));
+  log.append(el('p', 'note', 'Loading…'));
+  dm = { k, n: c.n, g: id, msgs: [], more: false, log, tx };
+  if (window.ArcadeVoice) { dm.reply = ArcadeVoice.replyBar(form, inp); send.before(ArcadeVoice.button(inp, form)); }
+  function drawGroupHead() {
+    const g = soc.c[k]; if (!g) return;
+    title.textContent = g.n; cur.n = g.n;
+    sub.textContent = g.mem.length + ' people · ' + g.mem.slice(0, 6).join(', ') + (g.mem.length > 6 ? '…' : '');
+    mem.replaceChildren(...g.mem.map(n => { const a = el('a', lc(n) === lc(g.own || '') ? 'own' : '', lc(n) === lc(myName()) ? n + ' (you)' : n); a.href = '#p=' + encodeURIComponent(n); return a; }));
+  }
+  dm.drawHead = drawGroupHead; drawGroupHead();
+  api('group?id=' + id, { auth: true }).then(r => {
+    if (!dm || dm.k !== k) return;
+    if (r.status !== 200) { log.replaceChildren(el('p', 'note', r.status === 404 ? 'You’re not in that group chat any more.' : 'Couldn’t load the messages. Check your connection.')); return; }
+    dm.msgs = r.msgs; dm.more = r.more; dm.rd = r.rd || {};
+    if (soc.c[k]) { soc.c[k].un = 0; counts(); renderList(); }
+    drawDm(true);
+  });
+  let sending = false;
+  form.onsubmit = e => {
+    e.preventDefault();
+    const text = plain(inp.value).slice(0, 500);
+    if (!text || sending) return;
+    sending = true; send.disabled = true;
+    api('group', { method: 'POST', auth: true, body: { op: 'say', id, text } }).then(r => {
+      sending = false; send.disabled = false;
+      if (r.status !== 200) { alert(grpErr(r)); return; }
+      inp.value = ''; tx.stop(); gotGm(k, r.n, r.m); inp.focus();
+    });
+  };
+  setTimeout(() => inp.focus(), 50);
+}
+function addPeople(id) {
+  const k = 'g~' + id, g = soc.c[k]; if (!g) return;
+  const room = GROUP_MAX - g.mem.length;
+  if (room <= 0) { alert('This group chat already has ' + GROUP_MAX + ' people.'); return; }
+  const f = el('form', 'grp-form'), go2 = el('button', 'btn', 'Add'), err = el('p', 'note'), back = el('button', 'back', '← Back to the chat');
+  back.type = 'button'; back.style.display = 'inline-block'; back.onclick = () => openGroup(id);
+  go2.type = 'submit';
+  f.append(back, el('h1', '', 'Add people to ' + g.n), el('label', '', 'Up to ' + room + ' more'));
+  const pick = el('div'); f.append(pick);
+  const chosen = picker(pick, new Set(g.mem.map(lc)), () => {});
+  f.append(go2, err);
+  f.onsubmit = e => {
+    e.preventDefault(); err.textContent = '';
+    const mem = [...chosen.values()]; if (!mem.length) { err.textContent = 'Pick someone first.'; return; }
+    if (mem.length > room) { err.textContent = 'Only ' + room + ' more can join.'; return; }
+    go2.disabled = true;
+    api('group', { method: 'POST', auth: true, body: { op: 'add', id, mem } }).then(r => {
+      go2.disabled = false;
+      if (r.status !== 200) { err.textContent = grpErr(r); return; }
+      soc.c[k] = r.c;
+      if (r.skipped && r.skipped.length) alert('Couldn’t add ' + r.skipped.join(', ') + '.');
+      openGroup(id);
+    });
+  };
+  dm = null; $('main').replaceChildren(f);
+}
+function gotGm(k, n, m) {
+  if (!m.f && m.by) ArcadeTyping.heard(k, m.by, true);
+  if (soc) {
+    const c = soc.c[k]; if (!c) return;
+    c.n = n; c.ts = m.ts; c.t = m.t.slice(0, 80); c.me = m.f; c.by = m.by || '';
+    const open = dm && dm.k === k && cur && cur.kind === 'g' && !document.hidden;
+    if (!m.f && !open) c.un = (c.un || 0) + 1;
+    if (!m.f && open) { clearTimeout(readT); readT = setTimeout(() => api('group?id=' + k.slice(2) + '&before=1', { auth: true }), 1500); }
+  }
+  if (dm && dm.k === k && !dm.msgs.some(x => x.id === m.id && x.f === m.f)) {
+    const near = dm.log.scrollHeight - dm.log.scrollTop - dm.log.clientHeight < 120;
+    dm.msgs.push(m); drawDm(near || m.f);
+  }
+  counts(); renderList();
+}
+function gotGrp(k, c) {
+  if (!soc) return;
+  if (c) soc.c[k] = Object.assign(soc.c[k] || {}, c); else delete soc.c[k];
+  if (dm && dm.k === k) { if (!c) { dm = null; $('main').replaceChildren(el('div', 'pl-empty', 'You’re no longer in that group chat.')); } else if (dm.drawHead) dm.drawHead(); }
+  counts(); renderList();
+}
+
+// ---------- loading, and live updates over the account's WebSocket ----------
+function loadPlayers() {
+  return api('players').then(r => {
+    if (r.status !== 200) { $('plCount').textContent = r.status === 0 ? 'Can’t reach the server. Check your connection.' : 'Couldn’t load the players.'; return; }
+    players = r.players || []; renderList();
+  });
+}
+function loadSocial() {
+  if (!signedIn()) { soc = null; counts(); renderList(); return Promise.resolve(); }
+  return api('social', { auth: true }).then(r => { if (r.status === 200) { const was = !!soc; soc = { f: r.f || {}, c: r.c || {}, b: r.b || {} }; refreshCur(); if (!was && cur && cur.kind === 'g') route(); } });
+}
+// live updates come over account.js's connection (one per page)
+A.onLive(m => {
+  if (!soc) return;
+  if (m.t === 'dm' && m.m) gotDm(m.k, m.n, m.m);
+  else if (m.t === 'gm' && m.m) gotGm(m.k, m.n, m.m);
+  else if (m.t === 'grp') gotGrp(m.k, m.c);
+  else if (m.t === 'friend') { if (m.v) soc.f[m.k] = m.v; else delete soc.f[m.k]; refreshCur(); }
+  else if (m.t === 'seen') { if (soc && soc.c[m.k]) (soc.c[m.k].rd = soc.c[m.k].rd || {})[lc(m.n)] = m.ts; if (dm && dm.k === m.k) { (dm.rd = dm.rd || {})[lc(m.n)] = m.ts; const L = dm.log, near = L.scrollHeight - L.scrollTop - L.clientHeight < 80; drawDm(near); } }
+  else if (m.t === 'read') { if (soc.c[m.k]) soc.c[m.k].un = 0; counts(); renderList(); }
+  else if (m.t === 'social') loadSocial();
+});
+// the chat open on screen gets no pop-up from account.js
+setInterval(() => { window.ArcadeDmOpen = dm && cur && (cur.kind === 'dm' || cur.kind === 'g') && !document.hidden ? dm.k : ''; }, 300);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dm && cur && (cur.kind === 'dm' || cur.kind === 'g') && soc && soc.c[dm.k] && soc.c[dm.k].un) { if (dm.g) openGroup(dm.g); else openDm(dm.n); } });
+
+ArcadeOnline.start('players');
+let onT = 0;
+ArcadeOnline.onNames((n, sb) => { online = n; standby = sb || {}; clearTimeout(onT); onT = setTimeout(() => { renderList(); }, 300); });
+loadPlayers().then(route);
+loadSocial();
+// signing in or out while the page is open
+let lastName = myName();
+setInterval(() => { if (myName() !== lastName) { lastName = myName(); loadSocial(); if (cur) route(); } }, 1000);
+</script>
+<script src="tos.js?v=22"></script>
+<script src="appbanner.js?v=5"></script>
+<script src="moving.js?v=4"></script>
+<script src="cursors.js?v=2"></script>
+<script src="outage.js?v=2"></script>
+</body>
+</html>
