@@ -7,7 +7,7 @@
 
 Pad pads[4], any;
 bool gQuit, gPowerOff;
-static bool sideways;
+static bool sideways, sticks;
 static int rum[4], hide[4], rep[4], aim[4];          // aim: how long it has been pointing at the TV (+) or away from it (-), in frames
 static u32 prev_gc[4];
 static Tex hand[4], shade;
@@ -31,6 +31,7 @@ void input_init(void) {
 }
 
 void input_sideways(bool on) { sideways = on; }
+void input_sticks(bool on) { sticks = on; }
 
 static u32 map_remote(u32 w, bool side) {
   u32 b = 0;
@@ -85,6 +86,13 @@ static void move_hand(int i, float dx, float dy) {
   p->ptr = true; hide[i] = 240;
 }
 
+static void stick(const struct joystick_t *j, float *x, float *y) {
+  float m = j->mag > 1 ? 1 : j->mag, a = j->ang * 3.14159265f / 180;
+  *x = *y = 0;
+  if (m < .15f || j->mag > 1.6f) return;                 // at rest, or not read yet
+  m = (m - .15f) / .85f;
+  *x = __builtin_sinf(a) * m; *y = -__builtin_cosf(a) * m;
+}
 void input_update(void) {
   u32 gcs = PAD_ScanPads();
   WPAD_ScanPads();
@@ -93,7 +101,8 @@ void input_update(void) {
     Pad *p = &pads[i];
     WPADData *w = WPAD_Data(i);
     u32 held = 0, type = 0;
-    p->on = p->remote = p->ir = false;
+    p->on = p->remote = p->ir = p->stick = false;
+    p->sx = p->sy = p->rx = p->ry = 0;
     if (WPAD_Probe(i, &type) == WPAD_ERR_NONE) {
       bool cc = type == WPAD_EXP_CLASSIC;
       p->on = true;
@@ -105,11 +114,18 @@ void input_update(void) {
       held |= map_remote(w->btns_h & 0xffff, p->side);
       if (cc) {
         held |= map_classic(w->btns_h & 0xffff0000);
-        struct joystick_t *j = &w->exp.classic.ljs;
-        if (j->mag > 0.2f && j->mag < 1.6f) {
-          float a = j->ang * 3.14159265f / 180;
-          move_hand(i, __builtin_sinf(a) * j->mag * 9, -__builtin_cosf(a) * j->mag * 9);
-        }
+        if (w->btns_h & WPAD_CLASSIC_BUTTON_ZL || w->btns_h & WPAD_CLASSIC_BUTTON_FULL_L) held |= B_C;
+        if (w->btns_h & WPAD_CLASSIC_BUTTON_ZR || w->btns_h & WPAD_CLASSIC_BUTTON_FULL_R) held |= B_Z;
+        stick(&w->exp.classic.ljs, &p->sx, &p->sy);
+        stick(&w->exp.classic.rjs, &p->rx, &p->ry);
+        p->stick = true;
+        if (!sticks && (p->sx || p->sy)) move_hand(i, p->sx * 9, p->sy * 9);
+      } else if (type == WPAD_EXP_NUNCHUK) {
+        if (w->btns_h & WPAD_NUNCHUK_BUTTON_C) held |= B_C;
+        if (w->btns_h & WPAD_NUNCHUK_BUTTON_Z) held |= B_Z;
+        stick(&w->exp.nunchuk.js, &p->sx, &p->sy);
+        p->stick = true;
+        if (!sticks) held |= (p->sx > .6f ? B_RIGHT : p->sx < -.6f ? B_LEFT : 0) | (p->sy > .6f ? B_DOWN : p->sy < -.6f ? B_UP : 0);
       }
       if (w->ir.valid) { p->x = w->ir.x; p->y = w->ir.y; p->ptr = p->ir = true; hide[i] = 12; }
     }
@@ -122,7 +138,12 @@ void input_update(void) {
       held |= map_gc(PAD_ButtonsHeld(i));
       float sx = PAD_StickX(i) / 80.0f, sy = PAD_StickY(i) / 80.0f;
       p->on = true;
-      if (sx * sx + sy * sy > 0.04f) move_hand(i, sx * 9, -sy * 9);
+      if (PAD_ButtonsHeld(i) & PAD_TRIGGER_L) held |= B_C;
+      if (PAD_ButtonsHeld(i) & PAD_TRIGGER_R) held |= B_Z;
+      p->stick = true;
+      if (sx * sx + sy * sy > 0.04f) { p->sx = sx > 1 ? 1 : sx < -1 ? -1 : sx; p->sy = sy > 1 ? -1 : sy < -1 ? 1 : -sy; if (!sticks) move_hand(i, sx * 9, -sy * 9); }
+      p->rx = PAD_SubStickX(i) / 70.0f; p->ry = -PAD_SubStickY(i) / 70.0f;
+      if (p->rx * p->rx + p->ry * p->ry < .05f) p->rx = p->ry = 0;
     }
     if (hide[i] > 0) hide[i]--; else p->ptr = false;
     p->down = held & ~prev_gc[i];

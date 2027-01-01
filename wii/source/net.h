@@ -21,6 +21,11 @@ int http_json(const char *method, const char *path, const char *token, json_t *b
 int http_stream(const char *path, bool (*fn)(void *arg, const char *b, int n), void *arg);
 int http_get(const char *host, int port, const char *path, bool (*fn)(void *arg, const char *b, int n), void *arg);   // from somewhere else, which is told nothing about the player
 void job(void (*fn)(void *), void *arg);      // run fn on a thread of its own
+// the easy way to ask the server something: answer is called from net_answers(), on the main thread. signed: as the signed-in player
+typedef void (*Answer)(int status, json_t *out, int tag);      // out is only there during the call
+bool net_ask(const char *method, const char *path, bool as_player, json_t *body, Answer answer, int tag);   // false: too much waiting already
+void net_answers(void);                       // once a frame
+extern bool net_clock;                        // net_now() has the server's time, not just this Wii's
 
 typedef enum { CH_JOINING, CH_JOINED, CH_LOST } ChanState;
 typedef struct Chan Chan;

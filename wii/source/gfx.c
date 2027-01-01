@@ -62,6 +62,7 @@ static int utf8(const char **p) {
 static const Glyph *glyph(Font f, int c) {
   if (c < 256) { int i = fonts[f].idx[c]; return &fonts[f].g[i >= 0 ? i : fonts[f].idx['?']]; }
   for (int i = fonts[f].n - 1; i >= 0 && fonts[f].g[i].ch >= 256; i--) if (fonts[f].g[i].ch == c) return &fonts[f].g[i];
+  for (unsigned i = 0; i < sizeof font_fold / sizeof *font_fold; i++) if (font_fold[i].ch == c) return &fonts[f].g[fonts[f].idx[font_fold[i].as]];
   return &fonts[f].g[fonts[f].idx['?']];
 }
 
@@ -298,6 +299,12 @@ void tex_turn(Tex *t, float x, float y, float ox, float oy, float w, float h, fl
     float s = i == 1 || i == 2, q = i > 1, px = s * w - ox, py = q * h - oy;
     v(x + px * co - py * si, y + px * si + py * co, c, s, q);
   }
+  GX_End();
+}
+void tex_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col c) {
+  use(M_TEX, t);
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  for (int i = 0; i < 4; i++) v(p[i][0], p[i][1], c, i == 1 || i == 2 ? s1 : s0, i > 1 ? t1 : t0);
   GX_End();
 }
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_MASK, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }

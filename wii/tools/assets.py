@@ -9,7 +9,7 @@ Writes into the output folder:
 Everything that isn't a game picture or a font is drawn or synthesised here.
 usage: assets.py <assets dir> <output dir>
 """
-import io, os, sys
+import io, json, os, struct, sys, unicodedata, zlib
 import numpy as np
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
@@ -86,7 +86,7 @@ tex('handshade', hand.shadow(), 'I8')
 head.append('#define HAND_UNITS_W %d.0f\n#define HAND_UNITS_H %d.0f\n#define HAND_TIP_X %.1ff\n#define HAND_TIP_Y %.1ff' % (*hand.UNITS, *hand.TIP))
 
 # ---------- fonts ----------
-CHARS = [chr(c) for c in range(32, 127)] + list('’‘“”–—…×•·©é')
+CHARS = [chr(c) for c in range(32, 127)] + list('’‘“”–—…×•·©') + [chr(c) for c in range(0xa1, 0x100) if c not in (0xa9, 0xad, 0xb7, 0xd7)] + list('ıŒœ⁄')
 for name, weight, px in (('font_s', 500, 20), ('font_m', 700, 30), ('font_l', 800, 52)):
     f = TTFont(os.path.join(SRC, 'fonts', f'm-plus-rounded-1c-latin-{weight}-normal.woff'))
     cmap = f.getBestCmap()
@@ -242,6 +242,63 @@ pcm_song = np.convolve(np.concatenate([song[-8:], song, song[:8]]), [0.25, 0.5, 
 pcm_song = pcm_song[:len(pcm_song) // 16 * 16]
 emit('music', (pcm_song / np.abs(pcm_song).max() * 0.8 * 32767).astype('>i2').tobytes())
 head.append(f'#define music_rate {RATE}\n#define snd_rate 32000')
+
+# letters the fonts don't have: the plain one underneath (Č is drawn as C)
+ODD = dict(zip('łŁđĐħĦəƏŋŊŧŦŀĿĸſʻʼ‘′−‐‑', 'lLdDhHeEnNtTlLks\'\'\'\'---'))
+fold = []
+for c in [*range(0x100, 0x250), *range(0x1e00, 0x1f00), 0x259, 0x18f, 0x2bb, 0x2bc, 0x2032, 0x2212, 0x2010, 0x2011]:
+    b = ODD.get(chr(c)) or unicodedata.normalize('NFD', chr(c))[0]
+    if b.isascii():
+        fold.append((c, ord(b)))
+head.append('static const struct { u16 ch; u8 as; } font_fold[] = {' + ','.join('{%d,%d}' % f for f in sorted(fold)) + '};')
+
+
+# ---------- game packs ----------
+def webaudio(parts):
+    """[frequency, seconds, wave, volume, slide, start]: a note as the website's games make them."""
+    s = np.zeros(int((max(p[1] + p[5] for p in parts) + 0.03) * 32000))
+    for f, d, kind, vol, slide, at in parts:
+        n, a = int(d * 32000), int(0.015 * 32000)
+        t = np.arange(n) / n
+        ph = np.cumsum(f * (max(30, f + slide) / f) ** t) / 32000 % 1
+        w = {'sine': np.sin(2 * np.pi * ph), 'square': np.where(ph < .5, 1, -1), 'sawtooth': 2 * ph - 1, 'triangle': 1 - 4 * np.abs((ph + .25) % 1 - .5)}[kind]
+        g = np.concatenate([np.geomspace(1e-4, vol, a), np.geomspace(vol, 1e-4, n - a)])
+        i = int(at * 32000)
+        s[i:i + n] += w * g
+    s = np.clip(s * 4.5, -1, 1)                  # a browser plays louder than a TV
+    return (np.pad(s, (0, -len(s) % 16)) * 32767).astype('>i2').tobytes()
+
+
+PACKS = os.path.join(SRC, 'packs')
+for g in sorted(os.listdir(PACKS)):
+    items = []
+    for f in sorted(os.listdir(os.path.join(PACKS, g))):
+        n, ext = os.path.splitext(f)
+        full = os.path.join(PACKS, g, f)
+        if ext in ('.png', '.jpg'):                # name.i8.png is a stencil, name.565.png is solid
+            img, kind = Image.open(full), 2
+            if n.endswith('.i8'):
+                n, kind = n[:-3], 0
+                img = img.getchannel('A') if 'A' in img.getbands() else img.convert('L')
+            elif n.endswith('.565'):
+                n, kind = n[:-4], 1
+            tw, th = ((8, 4), (4, 4), (4, 4))[kind]
+            assert img.width % tw == 0 and img.height % th == 0 and max(img.size) <= 1024, (g, f, img.size)
+            items.append((n, img.width, img.height, kind, (i8, rgb565, rgba8)[kind](img)))
+        elif f == 'sounds.json':
+            items += [(k, 0, 0, 4, webaudio(v)) for k, v in json.load(open(full)).items()]
+        else:
+            items.append((n, 0, 0, 3, open(full, 'rb').read()))
+    at = (32 + 32 * len(items) + 31) // 32 * 32
+    table, body = b'PAK1' + struct.pack('>I', len(items)) + bytes(24), b''
+    for n, w, h, kind, data in items:
+        assert len(n) < 16, n
+        table += struct.pack('>16sHHIII', n.encode(), w, h, kind, at + len(body), len(data))
+        body += data + bytes(-len(data) % 32)
+    raw = table + bytes(-len(table) % 32) + body
+    z = zlib.compress(raw, 9)
+    emit('pack_' + g, struct.pack('>II', len(raw), len(z)) + z)
+    print('pack', g, len(raw) // 1024, 'KB, squeezed to', len(z) // 1024)
 
 open(os.path.join(OUT, 'assets.h'), 'w').write('\n'.join(head) + '\n')
 open(os.path.join(OUT, 'assets.s'), 'w').write('\n'.join(asm) + '\n')

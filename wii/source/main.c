@@ -22,6 +22,7 @@ int main(void) {
   if (!save.no_updates) update_check(false); else if (signed_in()) net_begin();
   while (!gQuit) {
     input_update();
+    net_answers();
 #ifdef TRACE
     {                                        // for tests in an emulator: where the hand is, and how long a frame takes
       static u64 t; static u32 worst; u32 us = ticks_to_microsecs(gettime() - t); t = gettime();

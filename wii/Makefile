@@ -1,4 +1,4 @@
-# Builds The Arcade for the Wii. Needs devkitPPC with libogc, libfat and the jansson and libjpeg-turbo portlibs; Python 3 with numpy, pillow and fonttools;
+# Builds The Arcade for the Wii. Needs devkitPPC with libogc, libfat and the jansson, libjpeg-turbo and zlib portlibs; Python 3 with numpy, pillow and fonttools;
 # pycryptodome and libWiiPy; and the source of Mbed TLS 2.28 (MBEDTLS=path).
 include $(DEVKITPPC)/wii_rules
 MBEDTLS ?= mbedtls
@@ -10,7 +10,7 @@ BUILD   ?= 6
 CFLAGS  := -O2 -g -Wall -Wno-format-truncation -ffunction-sections -fdata-sections $(MACHDEP) -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include -I$(PORTLIBS_PATH)/wii/include \
            -I$(MBEDTLS)/include -Isource -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' -DAPP_VERSION=$(VERSION) -DAPP_BUILD=$(BUILD) $(DEFS)
 LDFLAGS := -g $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$@.map
-LIBS    := -L$(PORTLIBS_PATH)/ppc/lib -L$(PORTLIBS_PATH)/wii/lib -L$(LIBOGC_LIB) -ljansson -ljpeg -lfat -lwiiuse -lbte -lasnd -logc -lm
+LIBS    := -L$(PORTLIBS_PATH)/ppc/lib -L$(PORTLIBS_PATH)/wii/lib -L$(LIBOGC_LIB) -ljansson -ljpeg -lz -lfat -lwiiuse -lbte -lasnd -logc -lm
 SRC     := $(wildcard source/*.c)
 OBJ     := $(SRC:source/%.c=$(B)/%.o) $(patsubst $(MBEDTLS)/library/%.c,$(B)/tls/%.o,$(wildcard $(MBEDTLS)/library/*.c)) $(B)/gen/assets.o
 
@@ -29,7 +29,7 @@ $(B)/banner.app: tools/banner.py
 	$(PYTHON) tools/banner.py assets $@ $(B)/preview
 $(B)/the-arcade.wad: $(B)/channel.dol $(B)/banner.app tools/mkwad.py
 	$(PYTHON) tools/mkwad.py assets/channel/certs.bin $(B)/banner.app $(B)/channel.dol $@ $(VERSION)
-$(B)/gen/assets.s: tools/assets.py tools/hand.py $(wildcard assets/*/* assets/*.pem)
+$(B)/gen/assets.s: tools/assets.py tools/hand.py $(wildcard assets/*/* assets/packs/*/* assets/*.pem)
 	@mkdir -p $(B)/gen
 	$(PYTHON) tools/assets.py assets $(B)/gen
 $(B)/gen/assets.o: $(B)/gen/assets.s

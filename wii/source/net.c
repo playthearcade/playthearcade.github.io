@@ -194,6 +194,7 @@ static bool tls_write(Tls *t, const void *b, int n) {
 }
 
 // ---------- requests ----------
+bool net_clock;
 static double ahead;                          // the server's clock minus this Wii's, in milliseconds
 double net_now(void) { return time(NULL) * 1000.0 + ahead; }
 static void set_clock(const char *head) {     // from "date: fri, 01 jan 2027 09:43:00 gmt"
@@ -208,6 +209,7 @@ static void set_clock(const char *head) {     // from "date: fri, 01 jan 2027 09
   if (mo < 3) { mo += 12; y--; }
   double days = 365.0 * y + y / 4 - y / 100 + y / 400 + (153 * (mo - 3) + 2) / 5 + day - 719469;
   ahead = (days * 86400 + h * 3600 + mi * 60 + s - time(NULL)) * 1000;
+  net_clock = true;
 }
 int http_json(const char *method, const char *path, const char *token, json_t *body, json_t **out) {
   if (out) *out = NULL;
@@ -253,6 +255,36 @@ int http_json(const char *method, const char *path, const char *token, json_t *b
   tls_close(&t);
   free(b); free(q); free(buf);
   return status;
+}
+
+// ---------- asking, without waiting ----------
+#define ASKS 32
+typedef struct { volatile int st; u32 no; char method[8], path[72], token[128]; json_t *body, *out; int status, tag; Answer fn; } Ask;     // st: 1 waiting, 2 going, 3 answered
+static Ask asks[ASKS];
+static void ask_job(void *a) { Ask *k = a; k->status = http_json(k->method, k->path, k->token, k->body, &k->out); k->st = 3; }
+bool net_ask(const char *method, const char *path, bool as_player, json_t *body, Answer fn, int tag) {
+  static u32 no;
+  for (int i = 0; i < ASKS; i++) if (!asks[i].st) {
+    Ask *k = &asks[i];
+    memset(k, 0, sizeof *k);
+    snprintf(k->method, sizeof k->method, "%s", method); snprintf(k->path, sizeof k->path, "%s", path);
+    if (as_player) snprintf(k->token, sizeof k->token, "%s", save.token);
+    k->body = body; k->fn = fn; k->tag = tag; k->no = ++no; k->st = 1;
+    return true;
+  }
+  json_decref(body);
+  return false;
+}
+void net_answers(void) {
+  int going = 0;
+  Ask *first = NULL;
+  for (int i = 0; i < ASKS; i++) {
+    Ask *k = &asks[i];
+    if (k->st == 3) { Ask done = *k; k->st = 0; if (done.fn) done.fn(done.status, done.out, done.tag); json_decref(done.out); }
+    else if (k->st == 2) going++;
+    else if (k->st == 1 && (!first || (s32)(k->no - first->no) < 0)) first = k;
+  }
+  if (first && going < 2) { first->st = 2; job(ask_job, first); }       // two at a time: each secure connection is work for the Wii
 }
 
 int http_get(const char *host, int port, const char *path, bool (*fn)(void *, const char *, int), void *arg) {

@@ -40,6 +40,7 @@ void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c);
 void tex_draw(Tex *t, float x, float y, float w, float h, Col c);
 void tex_cover(Tex *t, float x, float y, float w, float h, Col c);   // keeps its proportions: what doesn't fit is cut off
 void tex_turn(Tex *t, float x, float y, float ox, float oy, float w, float h, float a, bool mask, Col c);   // turned a radians about its point (ox, oy), which lands on (x, y)
+void tex_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col c);     // part of a picture (0 to 1), onto these four corners
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c);   // an I8 texture, as a stencil of colour c
 
 float text_w(Font f, float px, const char *s);

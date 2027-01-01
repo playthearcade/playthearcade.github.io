@@ -22,6 +22,12 @@ typedef struct {
   u8 big;                 // bigger text to read
   u8 ptr;                 // pointer: 0 normal, 1 small, 2 big
   u8 still, no_rumble, filter, no_updates, pad1;
+  struct {                // Krill Dive: days are counted from its first, and the dive kept is the last daily one
+    char id[12];
+    s32 best, played, total, streak, last, practice, xbest, xplayed, day, score;
+    s16 answer[7];
+    u8 pts[7], sent, pad[2];
+  } kd;
 } Save;
 extern Save save;
 extern bool gIsChannel;   // started from the Wii Menu, not the Homebrew Channel
