@@ -1,15 +1,15 @@
 {
- "version": 7,
- "build": 9,
- "notes": "Snake Rush is here: ten modes, a daily challenge, bots, up to four Wii Remotes on one board, and online games with people on the website.",
+ "version": 8,
+ "build": 10,
+ "notes": "Three more games: Sproutling with its course maker, gallery and online co-op, the Stocks Game with the website's daily market, and Space Strike for up to four players.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 9985024,
-  "sha256": "8cdd95caa79bd1afe65d73585143ce8a61d69c3b538d952537677994b011aad7"
+  "size": 11547264,
+  "sha256": "fcf7685f6199f4dd96779b454dc721e90716e69aae2e710dbd9bb22f06a4f7b9"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 9045024,
-  "sha256": "cb63b2d00de72d81c590ff3242dbfc8068e86819b5e2b422f9e7bcb9c45e3f75"
+  "size": 10607296,
+  "sha256": "900f059316088e0d39541ff05de07cdc1b6ba325213e6cc6dd1df0333ddd40d5"
  }
 }
