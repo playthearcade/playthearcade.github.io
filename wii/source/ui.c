@@ -294,6 +294,7 @@ int kb_frame(char *out) {
   if (kb.m == KB_TEXT && ui_button(x0 + 216, y, 158, kh, "Space", BT_WHITE) && len && len < kb.max) { kb.s[len] = ' '; kb.s[len + 1] = 0; }
   bool del = ui_button(x0 + 378, y, 158, kh, "Delete", BT_WHITE);
   if ((del || any.down & B_B) && len) { kb.s[len - 1] = 0; if (!del) sfx(S_BACK); }
+  else if (any.down & B_B) { ret = -1; sfx(S_BACK); }       // B with nothing left to delete: close it
   if (ui_button(gW / 2 - 200, 424, 190, 40, "Cancel", BT_WHITE)) ret = -1;
   if (ui_button(gW / 2 + 10, 424, 190, 40, "OK", kb.s[0] ? BT_BLUE : BT_OFF) || (any.down & B_PLUS && kb.s[0])) ret = 1;
   if (ret == 1) strcpy(out, kb.s);

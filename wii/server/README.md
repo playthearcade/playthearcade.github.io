@@ -20,4 +20,4 @@ in `realtime-worker/src/worker.js`. Nothing else changes, and the website keeps 
    npx wrangler deploy
    ```
 
-Until then the Wii's online play, sign-in and chat say "The Arcade's server isn't letting Wiis in yet." Everything else works.
+Until then the Wii's online play, sign-in, Social and chat say "The Arcade's server isn't letting Wiis in yet." Everything else works.

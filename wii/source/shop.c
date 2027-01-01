@@ -242,7 +242,7 @@ static void account_scene(void) {
     {"Sound effects", "Clicks, moves and wins", &save.sound, false},
     {"Bigger text", "In chats, comments and descriptions", &save.big, false},
     {"Pointer size", "The hand on the screen", &save.ptr, false},
-    {"Animations", "Off: everything changes at once", &save.still, true},
+    {"Animations", "Fading and sliding in the menus", &save.still, true},
     {"Rumble", "A little shake when you point at something", &save.no_rumble, true},
     {"Filter swear words", "Stars them out in the chats and on Social", &save.filter, false},
     {"Look for updates", "Each time The Arcade starts", &save.no_updates, true}};

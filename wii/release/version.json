@@ -1,0 +1,14 @@
+{
+ "version": 2,
+ "notes": "Social with friends and messages, the Wii pointer, settings, a desktop look and update checks.",
+ "wad": {
+  "file": "the-arcade.wad",
+  "size": 7300352,
+  "sha256": "38b526506823cf621494cbb5905c20bddb950343ad712126ffc977f5f7e2ceb4"
+ },
+ "dol": {
+  "file": "boot.dol",
+  "size": 6450656,
+  "sha256": "7d3f6491d4cdb5df08863c2b8eb1dfa32c3e08c818e526d9996657fd3e8605b9"
+ }
+}

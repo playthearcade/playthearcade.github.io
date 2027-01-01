@@ -1,7 +1,11 @@
 # The Arcade for Wii
 
 The Arcade as a Wii channel: shelves of games, with Chess and Checkers playable online against people on the website,
-Blocktris, 2048 and the Global chat. Native C for the Wii; it talks to the same Cloudflare server as the website.
+Blocktris, 2048, Social with friends and private messages, and the Global chat. Native C for the Wii; it talks to the same
+Cloudflare server as the website.
+
+Social is the website's, without calls and screen sharing. Videos show their picture and voice notes their length; they
+play on the website. Posts written on the Wii are text. Uploading pictures and making group chats is done on the website.
 
 ## Before installing the WAD
 
@@ -17,16 +21,30 @@ Blocktris, 2048 and the Global chat. Native C for the Wii; it talks to the same 
    `SD:/apps/the-arcade/boot.dol`, and start it there. This installs nothing.
 2. **Then the channel:** put `the-arcade.wad` in `SD:/wad/` and install it with a WAD manager. To remove it, uninstall the same WAD.
 3. **Online:** the server needs one small change first, see [server/README.md](server/README.md). Sign in with an Arcade
-   account (made on the website) from the round Arcade button on the shelves.
+   account (made on the website) in Settings.
 
 ## Controls
 
 Point and press A, or use the +Control Pad. Classic and GameCube controllers work too. Hold B and move, or press + and −,
 to scroll the shelves. HOME leaves. Blocktris is played with the Wii Remote sideways.
 
+## Settings
+
+Force desktop UI (the website's dark desktop look with its menu down the left, made simpler for a TV), music, sound effects,
+bigger text, pointer size, animations, rumble, a swear word filter (the website's list), and looking for updates at the start.
+
+## Updates
+
+The Arcade looks at `release/version.json` on this repository's `main` branch each time it starts. From the Homebrew Channel
+it replaces its own `boot.dol`. The channel saves the new WAD to `SD:/wad/the-arcade.wad`, to install with a WAD manager: a
+channel that overwrites itself can break if the power goes. A file whose checksum is wrong is thrown away.
+
+To release: raise `VERSION` in the `Makefile`, build, run `sh tools/dist.sh build python3 <version> "<what's new>"`, and
+commit `release/`. Wiis see it once that is on `main`.
+
 ## Building
 
-Needs devkitPPC with libogc, libfat and the jansson portlib, Mbed TLS 2.28 source, and Python 3 with numpy, pillow,
+Needs devkitPPC with libogc, libfat, the jansson and libjpeg-turbo portlibs, Mbed TLS 2.28 source, and Python 3 with numpy, pillow,
 fonttools, pycryptodome and libWiiPy.
 
 ```bash
@@ -37,6 +55,9 @@ make MBEDTLS=path/to/mbedtls-2.28
 carries the code the Wii starts a channel with. After the website's games or update notes change, remake the shelves with
 `node tools/catalog.mjs path/to/games.js > source/catalog.c`.
 
+The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
+`desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`.
+
 `tests/` compares the chess and checkers rules with the website's own engines, and plays the two puzzle games at random.
 
 The Wii's clock is often wrong, so certificates are checked for who issued them and who they're for, not for their dates.
@@ -44,4 +65,4 @@ The Wii's clock is often wrong, so certificates are checked for who issued them 
 ## Credits
 
 M PLUS Rounded 1c (SIL Open Font License, `assets/fonts/OFL.txt`), libogc and libfat (zlib-style licences), Mbed TLS
-(Apache 2.0), jansson (MIT). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.
+(Apache 2.0), jansson (MIT), libjpeg-turbo (IJG and BSD). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.

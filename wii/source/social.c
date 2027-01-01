@@ -659,7 +659,8 @@ static void user_view(View *v) {
   text(FM, 26, 130, 38, AL, INK, v->name);
   if (known) textf(FS, 16, 130, 64, AL, INK2, gW > 700 ? "%s    %s    %d following    %s%s" : "%s  %s  %d following", many(f->n, "post"), many(num(f->info, "followers"), "follower"), (int)num(f->info, "following"), many(num(f->info, "views"), "view"),
                    num(f->info, "followsMe") ? "    Follows you" : "");
-  float bx = 130, w = gW > 700 ? 150 : 138;
+  float bx = 130, w = (gW - 40 - bx - 20) / 3;
+  if (w > 150) w = 150;
   if (mine) {
     if (ui_button(bx, 80, w, 34, "Write a post", BT_WHITE)) { typing = K_POST; kb_open("Write a post", draft, 200, KB_TEXT); }
     if (ui_button(bx + w + 10, 80, w, 34, "Messages", BT_WHITE)) { push(V_MSGS); return; }
@@ -740,7 +741,7 @@ static void post_view(View *v) {
   gfx_clip(y0 + 3, y1 - 3);
   ui_scrolled(v->pos);
   if (p->t[0] && (p->k != 't' || strlen(p->t) > 120)) y += ui_big(21) * text_wrap(FS, ui_big(16), x + 16, y, tw, ui_big(21), 40, INK, p->t) + 4;
-  if (p->lk > 1 && p->ll[0] && !me(p->ll)) textf(FM, 14, x + 16, y, AL, INK2, "Liked by %s and %s", p->ll, many(p->lk - 1, "other"));
+  if (p->lk > 1 && p->ll[0] && !me(p->ll)) { char k[64]; snprintf(k, sizeof k, "Liked by %s and %s", p->ll, many(p->lk - 1, "other")); text_fit(FM, 14, x + 16, y, w - 32, AL, INK2, k); }
   else textf(FM, 14, x + 16, y, AL, INK2, p->lk ? "%s%s%s" : "Be the first to like this%.0s%.0s%.0s", many(p->lk, "like"), p->vw ? "  ·  " : "", p->vw ? many(p->vw, "view") : "");
   y += 20;
   rect(x + 16, y, w - 32, 1, RULE); y += 18;
