@@ -362,13 +362,14 @@ void tex_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col
   for (int i = 0; i < 4; i++) v(p[i][0], p[i][1], c, i == 1 || i == 2 ? s1 : s0, i > 1 ? t1 : t0);
   GX_End();
 }
-void tex_duo(Tex *t, float p[4][2], Col c, Col light) {
+void tex_duo_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col c, Col light) {
   use(M_DUO, t);
   GX_SetTevColor(GX_TEVREG0, (GXColor){light >> 24, light >> 16, light >> 8, 255});
   GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
-  for (int i = 0; i < 4; i++) v(p[i][0], p[i][1], c, i == 1 || i == 2, i > 1);
+  for (int i = 0; i < 4; i++) v(p[i][0], p[i][1], c, i == 1 || i == 2 ? s1 : s0, i > 1 ? t1 : t0);
   GX_End();
 }
+void tex_duo(Tex *t, float p[4][2], Col c, Col light) { tex_duo_part(t, p, 0, 0, 1, 1, c, light); }
 void tri3(const float p[3][2], const Col c[3]) {
   use(M_PLAIN, NULL);
   GX_Begin(GX_TRIANGLES, GX_VTXFMT0, 3);

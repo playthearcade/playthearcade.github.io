@@ -29,5 +29,6 @@ void input_update(void);
 void input_sideways(bool on);   // this game can be played with the Wii Remote sideways: turn the directions while it isn't pointing at the TV
 void input_sticks(bool on);     // the game uses the sticks itself: they don't move the hand or count as directions
 void input_draw_hands(void);
+void input_no_hands(void);      // not in this frame: what's pointed at follows the remote itself
 void input_warp(int pad, float x, float y);   // put the hand somewhere (moving between buttons with the D-pad)
 void rumble(int pad, int frames);

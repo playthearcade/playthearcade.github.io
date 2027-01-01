@@ -268,10 +268,23 @@ head.append('static const struct { u16 ch; u8 as; } font_fold[] = {' + ','.join(
 
 # ---------- game packs ----------
 def webaudio(parts):
-    """[frequency, seconds, wave, volume, slide, start]: a note as the website's games make them."""
+    """[frequency, seconds, wave, volume, slide, start]: a note as the website's games make them. Or [cutoff, seconds, 'noise', volume, 0, start]."""
     s = np.zeros(int((max(p[1] + p[5] for p in parts) + 0.03) * 32000))
     for f, d, kind, vol, slide, at in parts:
         n, a = int(d * 32000), int(0.015 * 32000)
+        if kind[-1] == '!':                      # starts at full strength
+            kind, a = kind[:-1], 16
+        if kind == 'noise':                      # a bang: noise through a low-pass filter that closes from f
+            v = np.random.default_rng(n).uniform(-1, 1, n)
+            k = 1 - np.exp(-2 * np.pi * np.geomspace(f, 120, n) / 32000)
+            p1 = p2 = 0.0
+            for j in range(n):
+                p1 += k[j] * (v[j] - p1)
+                p2 += k[j] * (p1 - p2)
+                v[j] = p2
+            i = int(at * 32000)
+            s[i:i + n] += v * 1.6 * np.geomspace(vol, 1e-3, n)
+            continue
         t = np.arange(n) / n
         ph = np.cumsum(f * (max(30, f + slide) / f) ** t) / 32000 % 1
         w = {'sine': np.sin(2 * np.pi * ph), 'square': np.where(ph < .5, 1, -1), 'sawtooth': 2 * ph - 1, 'triangle': 1 - 4 * np.abs((ph + .25) % 1 - .5)}[kind]

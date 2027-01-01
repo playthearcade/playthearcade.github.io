@@ -170,7 +170,10 @@ void input_warp(int i, float x, float y) { pads[i].x = x; pads[i].y = y; pads[i]
 
 void rumble(int i, int frames) { if (i >= 0 && i < 4 && pads[i].remote && !save.no_rumble) { WPAD_Rumble(i, 1); rum[i] = frames; } }
 
+static bool no_hands;
+void input_no_hands(void) { no_hands = true; }
 void input_draw_hands(void) {
+  if (no_hands) { no_hands = false; return; }
   static const float size[3] = {.9f, .68f, 1.15f};
   const float k = size[save.ptr % 3], w = HAND_UNITS_W * k, h = HAND_UNITS_H * k, ox = HAND_TIP_X * k, oy = HAND_TIP_Y * k;
   for (int i = 3; i >= 0; i--) {

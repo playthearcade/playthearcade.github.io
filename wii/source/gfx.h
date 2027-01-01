@@ -43,6 +43,7 @@ void tex_cover(Tex *t, float x, float y, float w, float h, Col c);   // keeps it
 void tex_turn(Tex *t, float x, float y, float ox, float oy, float w, float h, float a, bool mask, Col c);   // turned a radians about its point (ox, oy), which lands on (x, y)
 void tex_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col c);     // part of a picture (0 to 1), onto these four corners
 void tex_duo(Tex *t, float p[4][2], Col dark, Col light);      // a T_IA8 picture in two colours: one for its black, one for its white
+void tex_duo_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col dark, Col light);      // part of one (0 to 1)
 void stroke(const float (*p)[2], int n, float w, Col c, const Col *each);     // a thick line with round ends and corners; each: a colour for every point's part of it
 void tri3(const float p[3][2], const Col c[3]);               // a triangle with a colour at each corner
 void mask_part(Tex *t, float x, float y, float w, float h, float s0, float t0, float s1, float t1, Col c);   // part of one (0 to 1)
