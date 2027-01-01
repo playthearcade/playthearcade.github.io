@@ -1,6 +1,8 @@
 #include "shop.h"
 #include "audio.h"
 #include "net.h"
+#include "catalog.h"
+#include "online.h"
 #include "rules.h"
 #include "save.h"
 #include "update.h"
@@ -12,6 +14,12 @@ static Scene now = shop_home, next;
 static float fade = 1;                       // 1: white
 
 void scene_go(Scene s) { next = s; }
+static const char *where(void) {
+  if (now == chat_scene) return "chat";
+  if (now == social_scene) return "social";
+  for (int i = 0; i < ngames; i++) if (games[i].play && games[i].play == now) return games[i].id;
+  return "home";
+}
 u32 now_ms(void) { return ticks_to_millisecs(gettime()); }
 
 int main(void) {
@@ -23,6 +31,7 @@ int main(void) {
   while (!gQuit) {
     input_update();
     net_answers();
+    online_frame(where());
 #ifdef TRACE
     {                                        // for tests in an emulator: where the hand is, and how long a frame takes
       static u64 t; static u32 worst; u32 us = ticks_to_microsecs(gettime() - t); t = gettime();

@@ -1,5 +1,6 @@
 // The channel itself: shelves of games, each game's own page, and the account and settings page.
 #include "shop.h"
+#include "online.h"
 #include "account.h"
 #include "audio.h"
 #include "board.h"
@@ -58,6 +59,8 @@ static void draw_shelf(int r, float y, bool hot) {
     float k = 1 + .06f * glow;
     gfx_push(x + TW / 2, ty + TH / 2 - 4 * glow, k, 1);
     ui_tile(-TW / 2, -TH / 2, TW, TH, &thumbs[g], glow, games[g].play ? 0 : 0xedeff07c);
+    int on = online_in(games[g].id);
+    if (on) { char b[8]; sprintf(b, "%d", on); float pw = text_w(FM, 13, b) + 24; rrect(TW / 2 - pw - 5, -TH / 2 + 5, pw, 19, 9, 0xffffffe8, 0xffffffe8); circle(TW / 2 - pw + 5, -TH / 2 + 14.5f, 4, 0x35c46aff); text(FM, 13, TW / 2 - pw + 13, -TH / 2 + 14.5f, AL, 0x4d5862ff, b); }
     if (!games[g].play) {
       rrect(-46, TH / 2 - 25, 92, 19, 9, 0xffffffe0, 0xffffffe0);
       text(FM, 12.5f, 0, TH / 2 - 15.5f, AC, INK2, "Coming soon");
@@ -98,7 +101,8 @@ static void draw_case(float s, bool hot) {
   if (s < 90) {
     ui_logo(34, 22 - s, 44);
     text(FL, 34, 92, 45 - s, AL, INK, "The Arcade");
-    if (signed_in()) textf(FM, 17, gW - 40, 46 - s, AR, INK2, "Hi, %s!", save.name);
+    if (signed_in()) textf(FM, 17, gW - 40, (online_total() > 0 ? 34 : 46) - s, AR, INK2, "Hi, %s!", save.name);
+    if (online_total() > 0) online_badge(gW - 40, (signed_in() ? 58 : 46) - s, AR, 16, online_total(), "online");
   }
 }
 
@@ -215,6 +219,7 @@ static void game_scene(void) {
   t = 1 - (1 - t) * (1 - t) * (1 - t);
   ui_tile(fly.x + (cx - fly.x) * t, fly.y + (cy - fly.y) * t, fly.w + (cw - fly.w) * t, fly.w * 9 / 16 + (ch - fly.w * 9 / 16) * t, &thumbs[shown], 0, 0);
   textf(FS, 17, cx + 2, cy + ch + 28, AL, INK2, "%s", g->category);
+  if (online_in(g->id)) online_badge(cx + 2, cy + ch + 54, AL, 16, online_in(g->id), "playing now");
   if (g->play == chess_scene && elo.known) textf(FM, 17, cx + cw, cy + ch + 28, AR, INK, "Your Elo: %d", (int)(elo.r + .5));
 
   ui_footer();

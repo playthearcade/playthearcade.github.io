@@ -5,6 +5,7 @@
 #include "audio.h"
 #include "catalog.h"
 #include "net.h"
+#include "online.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -74,8 +75,11 @@ int desk_home(Tex *pics, bool behind, float *fx, float *fy, float *fw) {
   int h = localtime(&now)->tm_hour;
   const char *hi = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   textf(FM, 17, x0, 34, AL, INK, signed_in() ? "%s, %s" : "%s", hi, save.name);
+  float gw_ = text_w(FM, 15, "00 games");
   textf(FM, 15, gW - 30, 34, AR, 0xd6d6daff, "%d games", ngames);
+  if (online_total() > 0) online_badge(gW - 30 - gw_ - 18, 34, AR, 15, online_total(), "online");
   textf(FS, 14, x0, 76, AL, INK2, g->play ? "%s · On the Wii" : "%s", g->category);
+  if (online_in(g->id)) online_badge(x0 + 180, 76, AL, 14, online_in(g->id), "playing now");
   text_fit(FL, 54, x0 - 2, 114, gW - 2 * x0, AL, INK, g->title);
   text_wrap(FS, ui_big(17), x0, 160, gW > 700 ? 440 : 400, ui_big(24), save.big ? 2 : 3, 0xd6d6daff, g->about);
   ui_block(behind);

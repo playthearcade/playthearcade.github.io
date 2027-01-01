@@ -5,6 +5,7 @@
 #include "audio.h"
 #include "catalog.h"
 #include "net.h"
+#include "online.h"
 #include "pic.h"
 #include "save.h"
 #include <math.h>
@@ -657,6 +658,8 @@ static void user_view(View *v) {
   if (known && !strcasecmp(str(f->info, "n"), v->name)) snprintf(v->name, sizeof v->name, "%s", str(f->info, "n"));      // with its capitals
   face(78, 62, 36, v->name, false);
   text(FM, 26, 130, 38, AL, INK, v->name);
+  char now_[48];
+  if (!mine && online_name(v->name, now_, sizeof now_)) { float nw = text_w(FM, 26, v->name) + 148; circle(nw, 39, 5, 0x35c46aff); text_fit(FM, 16, nw + 12, 39, gW - 50 - nw, AL, INK2, now_); }
   if (known) textf(FS, 16, 130, 64, AL, INK2, gW > 700 ? "%s    %s    %d following    %s%s" : "%s  %s  %d following", many(f->n, "post"), many(num(f->info, "followers"), "follower"), (int)num(f->info, "following"), many(num(f->info, "views"), "view"),
                    num(f->info, "followsMe") ? "    Follows you" : "");
   float bx = 130, w = (gW - 40 - bx - 20) / 3;
@@ -859,9 +862,11 @@ static void msgs_view(View *v) {
       if (hit) { char a[24], b[44]; snprintf(a, sizeof a, "%s", r[i].k); snprintf(b, sizeof b, "%s", name); free(nm); ui_scrolled(0); gfx_clip(0, GH); if (v->tab && *st == 'o') open_user(a); else open_chat(a, b); return; }
     }
     face(74, y + h / 2, 20, name, grp);
+    char on_[48] = "";
+    if (!grp && online_name(name, on_, sizeof on_)) { circle(89, y + h / 2 + 14, 7.5f, PAPER); circle(89, y + h / 2 + 14, 5.5f, 0x35c46aff); }
     text_fit(FM, 18, 106, y + 20, w - (in ? 320 : 180), AL, INK, nm);
     free(nm);
-    if (v->tab) text(FS, 14.5f, 106, y + 41, AL, INK2, in ? "Wants to be friends" : *st == 'o' ? "Request sent" : "Send a message");
+    if (v->tab) text(FS, 14.5f, 106, y + 41, AL, INK2, in ? "Wants to be friends" : *st == 'o' ? "Request sent" : *on_ ? on_ : "Send a message");
     else {
       int un = num(r[i].v, "un");
       const char *t = str(r[i].v, "t"), *by = str(r[i].v, "by");
@@ -889,8 +894,11 @@ static void chat_view(View *v) {
   bool grp = !strncmp(v->key, "g~", 2);
   if (strcmp(chat.k, v->key)) load_chat(v->key);
   char *nm = ui_readable(v->name);
+  char on_[48];
+  bool here = !grp && online_name(v->name, on_, sizeof on_);
   face(66, 40, 20, v->name, grp);
-  text_fit(FM, 24, 98, 40, gW - 150, AL, INK, nm);
+  text_fit(FM, 24, 98, here ? 32 : 40, gW - 150, AL, INK, nm);
+  if (here) { circle(103, 57, 4.5f, 0x35c46aff); text(FS, 15, 114, 57, AL, INK2, on_); }
   float x = 40, w = gW - 80, y0 = 76, y1 = 384, y = y0 + 16 - v->pos, most = (w - 60) * .68f;
   ui_panel(x, y0, w, y1 - y0, 14);
   gfx_clip(y0 + 3, y1 - 3);
