@@ -21,10 +21,12 @@ const WII = {
     [['A', 'Play a card, or draw from the pile'], ['B', 'Draw when nothing matches'], ['1', 'Call UNO!'], ['-', 'Sort your cards'], ['+ Pad', 'Move along your cards'], ['+', 'Menu']]],
   'snake-rush': ['snake_scene', 'Snake with ten modes: borderless, portals, poison, growing walls, night and more, or your own mix of rules. A daily challenge with star goals, the same one as on the website. Play bots, up to four on this Wii, or online with up to six snakes on one board, on the website and other Wiis.',
     [['+ Pad', 'Steer, with the remote sideways'], ['Stick', 'Steer with a Nunchuk or other controller'], ['+', 'Pause'], ['HOME', 'Leave'], ['2+ remotes', 'Versus: a snake each, on one board']]],
+  'bull-run': ['stocks_scene', 'Turn $10,000 into a fortune. Buy, short and trade options on live prices and news, and decide whether to risk the shady back room. The daily challenge gives everyone the same market, here and on the website.',
+    [['A', 'Press what you point at'], ['+ Pad', 'Pick a stock, and buy or sell'], ['B, 1', 'How many, or the most you can'], ['2', 'Trade'], ['+, -', 'Pause, and the back room'], ['HOME', 'Menu']]],
   2048: ['g2048_scene', 'Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.',
     [['+ Pad', 'Slide every tile'], ['Hold A', 'Flick the Wii Remote to slide']]],
 };
-const ORDER = ['snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
+const ORDER = ['bull-run', 'snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
 const SHELVES = [['Ready to play', null], ['Board & puzzle', ['Board', 'Puzzle', 'Card', 'Strategy', 'Casino']], ['Racing & sports', ['Racing', 'Driving', 'Sports']],
   ['Action', ['Shooter', 'Action', 'Survival', 'Thriller', 'Platformer', 'Arcade']], ['Build & explore', ['Sandbox']]];
 let news = [], rows = [];

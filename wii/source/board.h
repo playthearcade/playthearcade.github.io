@@ -6,3 +6,4 @@ void g2048_scene(void);
 void krill_scene(void);
 void uno_scene(void);
 void snake_scene(void);
+void stocks_scene(void);

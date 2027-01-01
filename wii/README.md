@@ -1,7 +1,8 @@
 # The Arcade for Wii
 
 The Arcade as a Wii channel: shelves of games, with Chess, Checkers, UNO! and Snake Rush playable online against people on the website,
-Krill Dive with the website's own daily dive, leaderboard (earlier days too) and lobbies, Blocktris, 2048, Social with friends and private
+Krill Dive with the website's own daily dive, leaderboard (earlier days too) and lobbies, the Stocks Game with the website's daily
+market, Blocktris, 2048, Social with friends and private
 messages, and the Global chat. Native C for the Wii; it talks to the same Cloudflare server as the website.
 
 It's part of who's online on the website: it shows how many people are on The Arcade and what they're playing, and the website's
@@ -72,16 +73,18 @@ Snake Rush's pictures, sounds and two fonts come from the website's page with `n
 assets/packs/snake` (it needs Playwright). Its rules, in `snakegame.c`, must make the same random choices as the website's: everyone gets
 the same daily challenge, and online games are played on both.
 
+The Stocks Game's emoji come from `node tools/emoji.cjs`; its rules, in `stockgame.c`, make the same market as the website's page.
+
 The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
 `desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`,
-`krill.c`, `uno.c`, `snake.c`.
+`krill.c`, `uno.c`, `snake.c`, `stocks.c`.
 
-`tests/` compares the chess, checkers and Snake Rush rules with the website's own, and plays the two puzzle games at random.
+`tests/` compares the chess, checkers, Snake Rush and Stocks Game rules with the website's own, and plays the two puzzle games at random.
 
 The Wii's clock is often wrong, so certificates are checked for who issued them and who they're for, not for their dates.
 
 ## Credits
 
-M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush
+M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush, and Inter in the Stocks Game (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush and the Stocks Game
 (Apache 2.0 and SIL Open Font License), libogc and libfat (zlib-style licences), Mbed TLS
 (Apache 2.0), jansson (MIT), libjpeg-turbo (IJG and BSD). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.

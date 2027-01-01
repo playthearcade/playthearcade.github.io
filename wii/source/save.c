@@ -84,7 +84,7 @@ static void put(const Save *from) {
 static void file_name(char *to, const char *name, const char *ext) { snprintf(to, ISFS_MAXPATH, "%.40s/%s.%s", gIsChannel ? dir : "/apps/the-arcade", name, ext); }
 int file_read(const char *name, void *out, int max) {
   static const char *const ext[2] = {"bin", "new"};
-  u8 *b = memalign(32, (max + 4 + 31) & ~31);
+  u8 *b = memalign(32, (max + 8 + 31) & ~31);
   int got = -1;
   for (int k = 0; k < 2 && got < 0; k++) {
     char p[ISFS_MAXPATH] ATTRIBUTE_ALIGN(32);
@@ -92,10 +92,10 @@ int file_read(const char *name, void *out, int max) {
     file_name(p, name, ext[k]);
     if (gIsChannel && path[0]) {
       s32 fd = ISFS_Open(p, ISFS_OPEN_READ);
-      if (fd >= 0) { n = ISFS_Read(fd, b, (max + 4 + 31) & ~31); ISFS_Close(fd); }
+      if (fd >= 0) { n = ISFS_Read(fd, b, (max + 8 + 31) & ~31); ISFS_Close(fd); }
     } else if (sd) {
       FILE *f = fopen(p, "rb");
-      if (f) { n = fread(b, 1, max + 4, f); fclose(f); }
+      if (f) { n = fread(b, 1, max + 8, f); fclose(f); }
     }
     if (n >= 8) {
       u32 len = *(u32 *)b;                         // the length, the file, its checksum
@@ -119,7 +119,7 @@ static void file_put(const char *name, const u8 *b, int n) {
     rename(tmp, to);
   }
 }
-static struct { char name[12]; u8 *b; int n; } wait_[8];
+static struct { char name[12]; u8 *b; int n; } wait_[24];
 static mutex_t wait_mx = LWP_MUTEX_NULL;
 static volatile int waiting;
 static sem_t wake = LWP_SEM_NULL;
@@ -127,7 +127,7 @@ static volatile u32 asked, written;
 static void *writer(void *arg) {
   for (;;) {
     LWP_SemWait(wake);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 24; i++) {
       LWP_MutexLock(wait_mx);
       u8 *b = wait_[i].b;
       int n = wait_[i].n;
@@ -162,7 +162,7 @@ void file_write(const char *name, const void *from, int n) {
   c = crc32(0, b, n + 4); memcpy(b + 4 + n, &c, 4);
   writer_start();
   LWP_MutexLock(wait_mx);
-  for (int i = 0; i < 8 && at < 0; i++) if (!wait_[i].name[0] || !strcmp(wait_[i].name, name)) at = i;      // each name keeps its place
+  for (int i = 0; i < 24 && at < 0; i++) if (!wait_[i].name[0] || !strcmp(wait_[i].name, name)) at = i;      // each name keeps its place
   if (at < 0) { LWP_MutexUnlock(wait_mx); free(b); return; }
   snprintf(wait_[at].name, sizeof wait_[at].name, "%s", name);
   old = wait_[at].b;

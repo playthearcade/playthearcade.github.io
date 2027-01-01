@@ -1,6 +1,7 @@
 #include "stockgame.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 const Company sg_co[SG_N] = {
@@ -65,16 +66,16 @@ static bool beat_of(int i, int T) {                  // whether company i does w
   return G->s[i].beat;
 }
 static double clampd(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
-static uint32_t cents(double v) {                     // v in cents, rounded the way the website rounds (exactly, and halves up)
+static uint64_t cents64(double v) {                   // v in cents, rounded the way the website rounds (exactly, and halves up)
   if (!(v > 0)) return 0;
   int e;
   uint64_t m = (uint64_t)ldexp(frexp(v, &e), 53) * 100;
   int sh = 53 - e;
-  if (sh <= 0) return 4200000000u;
+  if (sh <= 0) return (uint64_t)v * 100;
   if (sh > 62) return 0;
-  m = (m + (1ull << (sh - 1))) >> sh;
-  return m > 4200000000u ? 4200000000u : (uint32_t)m;
+  return (m + (1ull << (sh - 1))) >> sh;
 }
+static uint32_t cents(double v) { uint64_t c = cents64(v); return c > 4200000000u ? 4200000000u : c; }
 
 // ---------- words ----------
 static void group(char *out, uint64_t n) {
@@ -83,10 +84,19 @@ static void group(char *out, uint64_t n) {
   for (int i = 0; i < l; i++) { if (i && (l - i) % 3 == 0) out[k++] = ','; out[k++] = b[i]; }
   out[k] = 0;
 }
+static bool half_up(double a, int d) {                // a is as good as halfway between two amounts: the website goes by the number as it's written out
+  char b[40];
+  for (int p = 15; p < 18; p++) { snprintf(b, sizeof b, "%.*g", p, a); if (strtod(b, NULL) == a) break; }
+  const char *dot = strchr(b, '.');
+  for (int i = 0; dot && i <= d; i++) if (!*++dot) return false;
+  return dot && *dot >= '5';
+}
 void sg_num(char *out, double v) { if (v < 0) *out++ = '-'; group(out, (uint64_t)floor(fabs(v) + .5)); }
 void sg_money(char *out, double v, int d) {
   bool neg = v < 0;
-  double a = fabs(v), q = floor(a * (d ? 100 : 1) + .5 + 1e-9);
+  double a = fabs(v), q = a * (d ? 100 : 1), part = q - floor(q);
+  if (fabs(part - .5) > 1e-5 || a > 1e12) q = floor(q + .5);
+  else q = floor(q) + half_up(a, d);
   if (!(a < 1e15)) { strcpy(out, neg ? "-$999T" : "$999T"); return; }
   if (neg) *out++ = '-';
   *out++ = '$';
@@ -270,6 +280,11 @@ static void open_day(void) {
 void sg_start_day(void) { sg_frac = 0; if (G->opened != G->day) open_day(); }
 
 // ---------- money ----------
+static int shorted(int *o) {                          // the shorts, the first opened first
+  int n = 0;
+  for (int i = 0; i < SG_N; i++) if (G->sh[i].qty > 0) { int k = n++; for (; k && G->when[o[k - 1]] > G->when[i]; k--) o[k] = o[k - 1]; o[k] = i; }
+  return n;
+}
 double sg_holdings(void) { double v = 0; for (int i = 0; i < SG_N; i++) v += G->hold[i].qty * sg_price(i); return v; }
 static double short_pl(void) { double v = 0; for (int i = 0; i < SG_N; i++) v += (G->sh[i].cost - sg_price(i)) * G->sh[i].qty; return v; }
 double sg_collateral(void) { double v = G->cash; for (int i = 0; i < SG_N; i++) v -= G->sh[i].qty * G->sh[i].cost; return v; }
@@ -294,7 +309,7 @@ static void raise_cash(double amount) {               // sells shares, the bigge
     h->qty = h->cost = 0;
   }
 }
-static void cover_all(void) { for (int i = 0; i < SG_N; i++) if (G->sh[i].qty > 0) sg_trade(i, G->sh[i].qty, T_COVER, true); }
+static void cover_all(void) { int o[SG_N], n = shorted(o); for (int k = 0; k < n; k++) sg_trade(o[k], G->sh[o[k]].qty, T_COVER, true); }
 static void collect(void) {
   char b[174];
   cover_all(); raise_cash(1e300);
@@ -339,6 +354,7 @@ bool sg_trade(int i, double qty, int how, bool quiet) {
     log_it(total, "Sold \1%s %s\1 at %s (%s%s)", Q(qty), c->t, M(p, 2), sgn(gain), M(gain, 2));
   } else if (how == T_SHORT) {
     if (total > sg_collateral() + 1e-6) return false;
+    if (!sh->qty) G->when[i] = ++G->shorts;
     sh->cost = (sh->cost * sh->qty + total) / (sh->qty + qty); sh->qty += qty;
     sprintf(a, "Shorted %s %s at %s", Q(qty), c->t, M(p, 2)); toast(a, K_DOWN, "You profit if it falls");
     log_it(0, "Shorted \1%s %s\1 at %s", Q(qty), c->t, M(p, 2));
@@ -364,7 +380,9 @@ bool sg_trade(int i, double qty, int how, bool quiet) {
   return true;
 }
 static void margin_calls(void) {
-  for (int i = 0; i < SG_N; i++) if (G->sh[i].qty > 0) {
+  int o[SG_N], n = shorted(o);
+  for (int k = 0; k < n; k++) {
+    const int i = o[k];
     double p = sg_price(i), loss = (p - G->sh[i].cost) * G->sh[i].qty;
     if (p > G->sh[i].cost * 1.5 || loss > G->cash * 0.9) {
       char a[64], b[40];
@@ -408,6 +426,7 @@ static void report(bool final) {
   sg_events |= final ? E_FINAL : E_YEAR;
   sg_sound(SND_WIN);
 }
+void sg_final(void) { report(true); }
 static void check_goals(double w) {
   for (int k = 0; k < SG_GOALS; k++) if (w >= sg_goal[k].amt && !(G->goals >> k & 1)) {
     char a[64], b[64];
@@ -421,6 +440,7 @@ static void check_goals(double w) {
 void sg_close_day(void) {
   if (G->day % SG_TICK == 0) {
     G->tickWorth = sg_worth_at(sg_len() - 1);
+    if (!G->tickWorth) G->tickWorth = SG_START;
     for (int i = 0; i < SG_N; i++) {
       uint32_t was = cents(sg_price(i)), c = cents(G->targets[i]);
       if (!c) c = 1;
@@ -431,7 +451,7 @@ void sg_close_day(void) {
   G->day++;
   margin_calls(); loan_day(); settle_options();
   double w = sg_worth();
-  G->worthHist[(G->day - 1 + SG_YEAR) % SG_HIST] = (w < 0 ? -1.0 : 1.0) * floor(fabs(w) * 100 + .5) / 100;
+  G->worthHist[(G->day - 1 + SG_YEAR) % SG_HIST] = (w < 0 ? -1.0 : 1.0) * cents64(fabs(w)) / 100;
   if (w > G->st.best) G->st.best = w;
   check_goals(w);
   if (in_prison) return;

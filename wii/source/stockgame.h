@@ -35,6 +35,7 @@ typedef struct {
   double worthHist[SG_HIST];
   double targets[SG_N];
   SPos hold[SG_N], sh[SG_N];
+  int shorts, when[SG_N];                                       // which short was opened first: they're gone through in that order
   int npend, nopt, nnews, nlog;
   SPend pend[SG_PEND];
   SOpt opt[SG_OPT];
@@ -62,6 +63,7 @@ extern void (*sg_sound)(int);
 void   sg_new(SGame *g, const char *daily);                     // daily: "2026-12-31", or NULL for the career
 void   sg_start_day(void);                                      // after loading, and after every sg_close_day
 void   sg_close_day(void);
+void   sg_final(void);                                         // the daily's final score again, for one that's been played
 double sg_price(int i);
 double sg_prev(int i);
 int    sg_len(void);                                            // how many days of history there are
