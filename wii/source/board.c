@@ -51,6 +51,26 @@ static int caps_w[13], caps_b[13];
 static struct { int from, to; float t; int pc; } slide;
 static u32 over_at;
 
+// ---------- two players on this Wii ----------
+// With two or more remotes connected each side belongs to one of them: only that one can move its pieces. The board
+// turns round for each go, so whoever's playing always has their side at the bottom.
+static int seat[2] = {-1, -1}, locals, nag;    // seat: whose remote plays white and black; nag: the other one tried to move
+static float turning;                          // how far the board still has to turn, in radians
+static int turn_in;                            // frames until it starts to
+static int pads_on(int *first, int *second) {
+  int n = 0;
+  *first = *second = -1;
+  for (int i = 0; i < 4; i++) if (pads[i].on) { if (!n) *first = i; else if (n == 1) *second = i; n++; }
+  return n;
+}
+static void seats(int w, int b) { seat[0] = w; seat[1] = b; }
+static void seat_plan(int *w, int *b) {        // who'd be who in the next game: they swap each time
+  int x, y;
+  if (pads_on(&x, &y) < 2) { *w = *b = -1; return; }
+  *w = locals & 1 ? y : x; *b = locals & 1 ? x : y;
+}
+static const char *pad_name(int i) { static char s[2][20]; static int k; k ^= 1; sprintf(s[k], "%s %d", pads[i].remote ? "Remote" : "Controller", i + 1); return s[k]; }
+
 // ---------- clocks (as the website's 1.7 chess clocks) ----------
 static struct { bool on, per; s32 w, b, inc; u32 at, first; } ck;
 #define FIRST_MS 30000
@@ -58,6 +78,10 @@ static struct { bool on, per; s32 w, b, inc; u32 at, first; } ck;
 #define CLAIM_MS 5000
 static char game_tc[12];
 static bool white(void) { return R->white_to_move(); }
+static int mover(void) {                       // the only remote that may move now, or -1: any of them
+  int p = vs == V_LOCAL && playing ? seat[white() ? 0 : 1] : -1;
+  return p >= 0 && pads[p].on ? p : -1;
+}
 static bool mine(void) { return vs == V_LOCAL || white() == me_white; }
 static void ck_reset(void) {
   int b = 0, i = 0;
@@ -123,6 +147,8 @@ static void start_game(int mode) {
     sfx(S_FOUND);
   } else me_white = true;
   flip = !me_white;
+  seats(-1, -1); turning = 0; turn_in = 0; nag = 0;
+  if (mode == V_LOCAL) { int w, b; seat_plan(&w, &b); seats(w, b); locals++; }
   ck_reset();
 }
 static void do_move(const BMove *mv, bool send) {
@@ -155,6 +181,7 @@ static void do_move(const BMove *mv, bool send) {
   sfx(m.cap ? S_TAKE : m.pr ? S_CROWN : S_MOVE);
   if (r) finish(r, y);
   else if (vs == V_CPU && white() != me_white) ai_go();
+  else if (vs == V_LOCAL) turn_in = 22;
 }
 static void send_state(void) {                       // for someone watching on the website
   if (vs != V_ONLINE || !playing || !R->timed) return;
@@ -197,7 +224,7 @@ static void leave_table(void) {
   match_leave();
   gameno = 0; searching = false;
 }
-static void to_menu(void) { ai_stop(); leave_table(); playing = card = quit_ask = false; over = R_NONE; nhist = 0; last.s[0] = 0; flip = false; me_white = true; slide.t = 1; R->reset(); refresh(); }
+static void to_menu(void) { ai_stop(); leave_table(); playing = card = quit_ask = false; over = R_NONE; nhist = 0; last.s[0] = 0; flip = false; turning = 0; turn_in = 0; me_white = true; slide.t = 1; R->reset(); refresh(); }
 
 static void clocks(void) {
   if (vs != V_ONLINE || over || !playing || !R->timed) return;
@@ -268,7 +295,13 @@ static void player_bar(float y, bool w) {
   bool me = vs == V_LOCAL ? w : w == me_white;
   const char *side = w ? R->white : R->black;
   char name[48], sub[24] = "";
-  if (!playing || vs == V_LOCAL) { snprintf(name, sizeof name, "%s", side); if (playing) strcpy(sub, w ? "Player 1" : "Player 2"); }
+  int st = seat[w ? 0 : 1];
+  if (vs == V_LOCAL && playing) me = !over && white() == w;
+  if (!playing || vs == V_LOCAL) {
+    snprintf(name, sizeof name, "%s", side);
+    if (!playing && opp) { int a, b; seat_plan(&a, &b); st = w ? a : b; }
+    if (st >= 0 && (playing || opp)) snprintf(sub, sizeof sub, pads[st].on ? "%s" : "%s is off", pad_name(st)); else if (playing) strcpy(sub, w ? "Player 1" : "Player 2");
+  }
   else if (me) { snprintf(name, sizeof name, "%s", save.name[0] ? save.name : "You"); if (vs == V_ONLINE && elo.known && R->rated) sprintf(sub, "%d", (int)(elo.r + .5)); }
   else if (vs == V_CPU) { strcpy(name, "Computer"); strcpy(sub, LEVELS[save.level[gi]]); }
   else { snprintf(name, sizeof name, "%s", match.name); if (match.opp_r >= 0) sprintf(sub, "%d", (int)(match.opp_r + .5)); }
@@ -303,8 +336,39 @@ static void ring(float cx, float cy, float r, float w, Col c) {
     tri(cx + cb * r, cy + sb * r, cx + cb * (r - w), cy + sb * (r - w), cx + ca * (r - w), cy + sa * (r - w), c);
   }
 }
+// the board on its way round: the squares turn, the pieces stay upright
+static void quad_turn(float cx, float cy, float x, float y, float w, float h, float k, float c, float s, Col col) {
+  float p[4][2];
+  for (int i = 0; i < 4; i++) { float a = (x + (i == 1 || i == 2 ? w : 0)) * k, b = (y + (i > 1 ? h : 0)) * k; p[i][0] = cx + a * c - b * s; p[i][1] = cy + a * s + b * c; }
+  tri(p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], col);
+  tri(p[0][0], p[0][1], p[2][0], p[2][1], p[3][0], p[3][1], col);
+}
+static void draw_turning(void) {
+  float t = turning / 3.14159265f, e = t * t * (3 - 2 * t) * 3.14159265f, c = cosf(e), s = sinf(e), k = 1 / (fabsf(c) + fabsf(s));
+  float cx = bx + 4 * sq, cy = by + 4 * sq, h = 4 * sq;
+  if (k < .8f) k = .8f;
+  if (gi) { quad_turn(cx, cy, -h - 8, -h - 8, 2 * h + 16, 2 * h + 16, k, c, s, 0x8a5524ff); quad_turn(cx, cy, -h - 6.5f, -h - 6.5f, 2 * h + 13, 2 * h + 13, k, c, s, 0xd7a868ff); }
+  for (int i = 0; i < 64; i++) {
+    int q = flip ? 63 - i : i;
+    Col f = ((i >> 3) + (i & 7)) % 2 ? R->dark : R->light;
+    if (last.s[0] && (i == last.from || i == last.to)) f = lerpc(f, 0xffff33ff, .42f);
+    quad_turn(cx, cy, (q & 7) * sq - h, (q >> 3) * sq - h, sq, sq, k, c, s, f);
+  }
+  for (int i = 0; i < 64; i++) if (R->piece(i)) {
+    int q = flip ? 63 - i : i;
+    float a = ((q & 7) + .5f) * sq - h, b = ((q >> 3) + .5f) * sq - h;
+    tex_draw(&pcs[R->piece(i)], cx + (a * c - b * s) * k - sq / 2 * k, cy + (a * s + b * c) * k - sq / 2 * k, sq * k, sq * k, WHITE);
+  }
+  turning -= save.still ? 4 : 3.14159265f / 26;
+  if (turning <= 0) { turning = 0; rumble(mover(), 9); }
+}
 static void draw_board(void) {
   float x, y;
+  if (turn_in && slide.t >= 1 && --turn_in == 0 && !over) {
+    bool f = !save.no_turn && !white();
+    if (f != flip) { flip = f; turning = 3.14159265f; } else rumble(mover(), 9);
+  }
+  if (turning > 0) { draw_turning(); return; }
   if (gi) {
     ui_shadow(bx - 8, by - 8, 8 * sq + 16, 8 * sq + 16, 5);
     rrect(bx - 8, by - 8, 8 * sq + 16, 8 * sq + 16, 5, 0x8a5524ff, 0x8a5524ff);
@@ -313,7 +377,8 @@ static void draw_board(void) {
   int chk = playing ? R->check_sq() : -1;
   // the board is ready as soon as it's on screen: picking up a piece starts the game, as on the website
   bool ready = !playing && !quit_ask && (!searching || match.st == M_FAILED);
-  bool can = ready || (playing && !over && !card && mine() && slide.t >= 1 && !npend);
+  bool can = ready || (playing && !over && !card && mine() && slide.t >= 1 && !npend && !turn_in);
+  int who = mover();
   for (int s = 0; s < 64; s++) {
     sq_xy(s, &x, &y);
     if (can) ui_area(x, y, sq, sq);
@@ -351,7 +416,8 @@ static void draw_board(void) {
   }
 
   int hover = -1, pad = -1;
-  if (can) for (int i = 0; i < 4; i++) if (pads[i].ptr && pads[i].x >= bx && pads[i].x < bx + 8 * sq && pads[i].y >= by && pads[i].y < by + 8 * sq) {
+  if (can && who >= 0) for (int i = 0; i < 4; i++) if (i != who && pads[i].ptr && pads[i].down & B_A && pads[i].x >= bx && pads[i].x < bx + 8 * sq && pads[i].y >= by && pads[i].y < by + 8 * sq) { nag = 100; sfx(S_TICK); }
+  if (can) for (int i = 0; i < 4; i++) if ((who < 0 || i == who) && pads[i].ptr && pads[i].x >= bx && pads[i].x < bx + 8 * sq && pads[i].y >= by && pads[i].y < by + 8 * sq) {
     int s = (int)((pads[i].y - by) / sq) * 8 + (int)((pads[i].x - bx) / sq);
     if (flip) s = 63 - s;
     if (hover < 0 || pads[i].down & B_A) { hover = s; pad = i; }
@@ -373,7 +439,7 @@ static void draw_board(void) {
       bool go = false;
       for (int i = 0; i < nlegal; i++) go |= legal[i].from == sel && legal[i].to == hover;
       if (!go) {
-        if (ready) { if (searching) match_leave(); start_game(opp ? V_LOCAL : V_CPU); }
+        if (ready) { if (searching) match_leave(); start_game(opp ? V_LOCAL : V_CPU); if (seat[1] == pad) seats(seat[1], seat[0]); }   // picked up white: they're white
         sel = hover; drop = -1; sfx(S_TICK);
         dpad = pad; dfrom = hover; dheld = 0; dx0 = pads[pad].x; dy0 = pads[pad].y;
       }
@@ -384,7 +450,7 @@ static void draw_board(void) {
     if (q->held & B_A) { if (++dheld > 12 && fabsf(q->x - dx0) + fabsf(q->y - dy0) > sq * .6f) drag = sel; if (drag >= 0) tex_draw(&pcs[R->piece(drag)], q->x - sq * .55f, q->y - sq * .55f, sq * 1.1f, sq * 1.1f, WHITE); }
     else { if (drag >= 0 && hover >= 0 && hover != drag) { drop = hover; carried = true; } drag = dpad = -1; }
   } else dpad = drag = -1;
-  if (can && any.down & B_B) sel = -1;
+  if (can && (who < 0 ? any.down : pads[who].down) & B_B) sel = -1;
   if (drop >= 0) {
     int best = -1;
     npend = 0;
@@ -406,9 +472,9 @@ static void draw_board(void) {
       bool c = ui_hot(x, yy, sq, sq, &g, NULL);
       if (g > .02f) rect(x, yy, sq, sq, alpha(0xffe9a8ff, g));
       tex_draw(&pcs[(int)(strchr(" pnbrqk", pend[i].pr) - " pnbrqk") + (white() ? 0 : 6)], x, yy, sq, sq, WHITE);
-      if (c) { BMove m = pend[i]; do_move(&m, true); return; }
+      if (c && (who < 0 || pads[who].down & (B_A | B_2))) { BMove m = pend[i]; do_move(&m, true); return; }
     }
-    if (any.down & B_B) { npend = 0; sel = -1; }
+    if ((who < 0 ? any.down : pads[who].down) & B_B) { npend = 0; sel = -1; }
   }
 }
 
@@ -424,7 +490,9 @@ static void result_card(void) {
   textf(FM, 27, 0, -66, AC, TXT, vs == V_LOCAL && over != R_DRAW ? "%s wins!" : "%s", ti);
   char b[120];
   bool plain = !strncmp(why, "by ", 3) || !strncmp(why, "on ", 3) || !strncmp(why, "with ", 5);
-  snprintf(b, sizeof b, "%s%s", !plain ? "" : over == R_DRAW ? "Drawn " : vs == V_LOCAL ? "Won " : won ? "You won " : vs == V_CPU ? "The computer won " : "They won ", why);
+  int ws = seat[over == R_WHITE ? 0 : 1];
+  if (vs == V_LOCAL && over != R_DRAW && plain && ws >= 0) snprintf(b, sizeof b, "%s won %s", pad_name(ws), why);
+  else snprintf(b, sizeof b, "%s%s", !plain ? "" : over == R_DRAW ? "Drawn " : vs == V_LOCAL ? "Won " : won ? "You won " : vs == V_CPU ? "The computer won " : "They won ", why);
   text_fit(FS, 17, 0, -32, 250, AC, MUTED, b);
   if (rated) text_fit(FM, 15, 0, -6, 250, AC, elo.down ? 0xe08a80ff : elo.busy ? MUTED : G1_HI, elo.line);
   if (opp_again && !me_again) { char r[48]; snprintf(r, sizeof r, "%s wants a rematch", match.name); text_fit(FS, 14, 0, 12, 250, AC, TXT, r); }
@@ -463,7 +531,12 @@ static void panel_play(void) {
   char s[96];
   bool low = false;
   if (over) snprintf(s, sizeof s, "Game over");
-  else if (vs == V_LOCAL) snprintf(s, sizeof s, "%s to move", white() ? R->white : R->black);
+  else if (vs == V_LOCAL) {
+    const char *c = white() ? R->white : R->black;
+    if (mover() < 0) snprintf(s, sizeof s, "%s to move", c);
+    else if (nag > 0) { nag--; low = true; snprintf(s, sizeof s, "It's %s's go!", pad_name(mover())); }
+    else snprintf(s, sizeof s, "%s: %s's go", c, pad_name(mover()));
+  }
   else if (vs == V_ONLINE && R->timed && (ck.per || nhist < 2)) {
     s32 l = ck.per ? (s32)(ck.at + MOVE_MS - now_ms()) : (s32)(ck.first - now_ms());
     int t = l > 0 ? (l + 999) / 1000 : 0;
@@ -473,17 +546,21 @@ static void panel_play(void) {
   text(FM, 17, px + 12, 312, AL, low && mine() ? 0xf08a80ff : mine() && !over ? TXT : MUTED, s);
   rect(px, 332, pw, 1, 0xffffff14);
   float w = (pw - 30) / 2;
-  if (dbtn(px + 10, 342, w, 32, "Flip board", 0, true)) { flip = !flip; sel = -1; }
+  if (vs == V_LOCAL) { if (dbtn(px + 10, 342, w, 32, "Board turns", save.no_turn ? 0 : 2, true)) { save.no_turn ^= 1; save_write(); if (!over) turn_in = 1; sel = -1; } }
+  else if (dbtn(px + 10, 342, w, 32, "Flip board", 0, true)) { flip = !flip; sel = -1; }
   if (over) { if (dbtn(px + 20 + w, 342, w, 32, "Result", 0, !card)) card = true; }
   else if (dbtn(px + 20 + w, 342, w, 32, "Resign", 0, nhist > 0 && !card)) quit_ask = true;
   if (dbtn(px + 10, 382, pw - 20, 32, vs == V_ONLINE && !over ? "Leave the table" : "Menu", 0, true)) { if (over || (vs != V_ONLINE && !nhist)) to_menu(); else quit_ask = true; }
 }
 static void need_account(void) { account_scene_from(gi ? checkers_scene : chess_scene); }
 static void panel_menu(void) {
+  static bool picked;                            // they chose, so a second remote doesn't
+  int p1, p2, here = pads_on(&p1, &p2);
+  if (!picked) opp = here > 1;
   float x = px + 10, w = pw - 20, y = 72;
   label(y, "OPPONENT"); y += 10;
-  if (dbtn(x, y, w / 2 - 2, 28, "Computer", opp == 0 ? 2 : 0, true)) opp = 0;
-  if (dbtn(x + w / 2 + 2, y, w / 2 - 2, 28, "2 players", opp == 1 ? 2 : 0, true)) opp = 1;
+  if (dbtn(x, y, w / 2 - 2, 28, "Computer", opp == 0 ? 2 : 0, true)) { opp = 0; picked = true; }
+  if (dbtn(x + w / 2 + 2, y, w / 2 - 2, 28, "2 players", opp == 1 ? 2 : 0, true)) { opp = 1; picked = true; }
   y += 36;
   if (!opp) {
     float a = (w - 8) / 3, b = (w - 4) / 2;
@@ -491,7 +568,12 @@ static void panel_menu(void) {
       float xx = i < 3 ? x + i * (a + 4) : x + (i - 3) * (b + 4);
       if (dbtn(xx, y + (i / 3) * 29, i < 3 ? a : b, 25, LEVELS[i], save.level[gi] == i ? 2 : 0, true)) { save.level[gi] = i; save_write(); }
     }
-  } else text_wrap(FS, 15, x + 2, y + 14, w, 20, 2, MUTED, "Share one Wii Remote, or point with one each.");
+  } else if (here > 1) {
+    char b[120];
+    seat_plan(&p1, &p2);
+    snprintf(b, sizeof b, "%s is %s, %s is %s.%s", pad_name(p1), R->white, pad_name(p2), R->black, save.no_turn ? "" : " The board turns for each go.");
+    text_wrap(FS, 15, x + 2, y + 9, w, 19, 3, MUTED, b);
+  } else text_wrap(FS, 15, x + 2, y + 9, w, 19, 3, MUTED, "Share this Wii Remote, or turn on another to have one each.");
   y += 64;
   if (dbtn(x, y, w, 36, "New game", 1, true)) start_game(opp ? V_LOCAL : V_CPU);
   text(FS, 15, x + w / 2, y + 48, AC, MUTED, "or just move a piece");

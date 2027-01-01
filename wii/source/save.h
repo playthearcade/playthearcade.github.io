@@ -21,7 +21,8 @@ typedef struct {
   u8 desk;                // the website's desktop look instead of the Wii one
   u8 big;                 // bigger text to read
   u8 ptr;                 // pointer: 0 normal, 1 small, 2 big
-  u8 still, no_rumble, filter, no_updates, pad1;
+  u8 still, no_rumble, filter, no_updates;
+  u8 no_turn;             // two players here: don't turn the board round for each go
   struct {                // Krill Dive: days are counted from its first, and the dive kept is the last daily one
     char id[12];
     s32 best, played, total, streak, last, practice, xbest, xplayed, day, score;

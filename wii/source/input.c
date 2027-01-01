@@ -145,6 +145,14 @@ void input_update(void) {
       p->rx = PAD_SubStickX(i) / 70.0f; p->ry = -PAD_SubStickY(i) / 70.0f;
       if (p->rx * p->rx + p->ry * p->ry < .05f) p->rx = p->ry = 0;
     }
+#ifdef TRACE
+    if (i && p->on && !p->remote) {             // for tests in an emulator: a GameCube controller stands in for another Wii Remote, its stick pointing
+      extern u32 gFrame;
+      p->remote = p->ir = p->ptr = true; p->stick = false; hide[i] = 12;
+      p->x = gW / 2 + PAD_StickX(i) * gW / 200; p->y = GH / 2 - PAD_StickY(i) * GH / 200;
+      if (gFrame % 6 == 3) SYS_Report("PAD%d %d %d\n", i + 1, (int)p->x, (int)p->y);
+    }
+#endif
     if (hide[i] > 0) hide[i]--; else p->ptr = false;
     p->down = held & ~prev_gc[i];
     p->held = held;
