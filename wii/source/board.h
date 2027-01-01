@@ -8,3 +8,4 @@ void uno_scene(void);
 void snake_scene(void);
 void stocks_scene(void);
 void space_scene(void);
+void sprout_scene(void);

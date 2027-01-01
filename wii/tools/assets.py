@@ -274,6 +274,20 @@ def webaudio(parts):
         n, a = int(d * 32000), int(0.015 * 32000)
         if kind[-1] == '!':                      # starts at full strength
             kind, a = kind[:-1], 16
+        if kind in ('lowpass', 'highpass', 'bandpass'):      # noise through a browser's own filter
+            v = np.random.default_rng(n).uniform(-1, 1, n)
+            w0 = 2 * np.pi * f / 32000
+            al = np.sin(w0) / 2 / (1 if kind == 'bandpass' else 10 ** .05)
+            c = np.cos(w0)
+            b = {'lowpass': ((1 - c) / 2, 1 - c, (1 - c) / 2), 'highpass': ((1 + c) / 2, -1 - c, (1 + c) / 2), 'bandpass': (al, 0, -al)}[kind]
+            x1 = x2 = y1 = y2 = 0.0
+            for j in range(n):
+                y0 = (b[0] * v[j] + b[1] * x1 + b[2] * x2 + 2 * c * y1 - (1 - al) * y2) / (1 + al)
+                x2, x1, y2, y1 = x1, v[j], y1, y0
+                v[j] = y0
+            i = int(at * 32000)
+            s[i:i + n] += v * np.geomspace(vol, 8e-4, n)
+            continue
         if kind == 'noise':                      # a bang: noise through a low-pass filter that closes from f
             v = np.random.default_rng(n).uniform(-1, 1, n)
             k = 1 - np.exp(-2 * np.pi * np.geomspace(f, 120, n) / 32000)
@@ -310,6 +324,14 @@ for g in sorted(os.listdir(PACKS)):
                 n, kind = n[:-4], 1
             elif n.endswith('.ia8'):           # black and white, each to be given a colour
                 n, kind = n[:-4], 5
+            elif n.endswith('.pal'):           # pixel art: 256 colours, a 32 byte head, then a byte for each pixel (gfx.c makes it a texture)
+                n = n[:-4]
+                a = np.asarray(img.convert('RGBA')).astype(np.uint32)
+                code = np.where(a[..., 3] > 127, 0x8000 | (a[..., 0] >> 3) << 10 | (a[..., 1] >> 3) << 5 | a[..., 2] >> 3, 0)
+                pal, at = np.unique(np.append(0, code.ravel()), return_inverse=True)
+                assert len(pal) <= 256 and img.width % 4 == 0 and img.height % 2 == 0 and max(img.size) <= 512, (g, f, len(pal), img.size)
+                items.append((n, 0, 0, 3, np.append(pal, np.zeros(256 - len(pal), int)).astype('>u2').tobytes() + struct.pack('>HH', *img.size) + bytes(28) + at.ravel()[1:].astype(np.uint8).tobytes()))
+                continue
             tw, th = (8, 4) if kind == 0 else (4, 4)
             assert img.width % tw == 0 and img.height % th == 0 and max(img.size) <= 1024, (g, f, img.size)
             items.append((n, img.width, img.height, kind, (i8, rgb565, rgba8, None, None, ia8)[kind](img)))

@@ -149,7 +149,7 @@ static void use(int m, Tex *t) {
       GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     }
   }
-  if (t && bound != t) { bound = t; GX_LoadTexObj(&t->obj, GX_TEXMAP0); }
+  if (t && bound != t) { bound = t; if (t->pix) GX_LoadTlut(&t->lut, GX_TLUT0); GX_LoadTexObj(&t->obj, GX_TEXMAP0); }
 }
 
 static float depth;
@@ -191,7 +191,7 @@ void gfx_end(void) {
 
 void tex_load(Tex *t, const void *data, int w, int h, TexFmt f) {
   static const u8 fmt[] = {GX_TF_I8, GX_TF_RGB565, GX_TF_RGBA8, 0, 0, GX_TF_IA8};
-  t->w = w; t->h = h;
+  t->w = w; t->h = h; t->pix = NULL;
   GX_InitTexObj(&t->obj, (void *)data, w, h, fmt[f], GX_CLAMP, GX_CLAMP, GX_FALSE);
   GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
 }
@@ -370,6 +370,38 @@ void tex_duo_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1,
   GX_End();
 }
 void tex_duo(Tex *t, float p[4][2], Col c, Col light) { tex_duo_part(t, p, 0, 0, 1, 1, c, light); }
+void tex_pieces(Tex *t, const Quad *p, int n) {
+  if (n <= 0) return;
+  use(t ? M_TEX : M_PLAIN, t);
+  GX_Begin(GX_QUADS, GX_VTXFMT0, n * 4);
+  for (; n--; p++) { v(p->x, p->y, p->c, p->s0, p->t0); v(p->x + p->w, p->y, p->c, p->s1, p->t0); v(p->x + p->w, p->y + p->h, p->c, p->s1, p->t1); v(p->x, p->y + p->h, p->c, p->s0, p->t1); }
+  GX_End();
+}
+void duo_pieces(Tex *t, const Quad *p, int n, Col light) {
+  if (n <= 0) return;
+  use(M_DUO, t);
+  GX_SetTevColor(GX_TEVREG0, (GXColor){light >> 24, light >> 16, light >> 8, 255});
+  GX_Begin(GX_QUADS, GX_VTXFMT0, n * 4);
+  for (; n--; p++) { v(p->x, p->y, p->c, p->s0, p->t0); v(p->x + p->w, p->y, p->c, p->s1, p->t0); v(p->x + p->w, p->y + p->h, p->c, p->s1, p->t1); v(p->x, p->y + p->h, p->c, p->s0, p->t1); }
+  GX_End();
+}
+void tex_pal_free(Tex *t) { free(t->pix); t->pix = NULL; bound = NULL; }
+void tex_pal(Tex *t, const void *sheet, bool rep) {
+  const u8 *b = sheet, *px = b + 544;
+  tex_pal_free(t);
+  if (!b) return;
+  const int w = b[512] << 8 | b[513], h = b[514] << 8 | b[515], W = w * 2, H = h * 2;
+  u8 *o = memalign(32, W * H), *d = o;
+  if (!o) return;
+  for (int by = 0; by < H; by += 4) for (int bx = 0; bx < W; bx += 8) for (int y = 0; y < 4; y++) { const u8 *r = px + (by + y) / 2 * w + bx / 2; for (int x = 0; x < 4; x++) { *d++ = r[x]; *d++ = r[x]; } }
+  DCFlushRange(o, W * H);
+  t->pix = o; t->w = W; t->h = H;
+  GX_InitTlutObj(&t->lut, (void *)b, GX_TL_RGB5A3, 256);
+  GX_InitTexObjCI(&t->obj, o, W, H, GX_TF_CI8, rep ? GX_REPEAT : GX_CLAMP, GX_CLAMP, GX_FALSE, GX_TLUT0);
+  GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
+  GX_InvalidateTexAll();
+}
+void tex_tile(Tex *t, bool sharp) { GX_InitTexObjWrapMode(&t->obj, GX_REPEAT, GX_REPEAT); if (sharp) GX_InitTexObjFilterMode(&t->obj, GX_NEAR, GX_NEAR); }
 void tri3(const float p[3][2], const Col c[3]) {
   use(M_PLAIN, NULL);
   GX_Begin(GX_TRIANGLES, GX_VTXFMT0, 3);

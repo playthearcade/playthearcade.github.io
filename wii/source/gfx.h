@@ -5,7 +5,7 @@
 
 typedef u32 Col;                                  // 0xRRGGBBAA
 typedef struct { u16 ch, x, y, w, h; s8 xo, yo; float adv; } Glyph;
-typedef struct { GXTexObj obj; u16 w, h; } Tex;
+typedef struct { GXTexObj obj; u16 w, h; void *pix; GXTlutObj lut; } Tex;      // pix: a tex_pal's own memory
 typedef enum { FS, FM, FL, FX, FY } Font;         // small, medium, large, and two of a game's own (see font_pack)
 typedef enum { AL, AC, AR } Align;
 typedef enum { T_I8, T_RGB565, T_RGBA8, T_IA8 = 5 } TexFmt;
@@ -46,6 +46,12 @@ void tex_duo(Tex *t, float p[4][2], Col dark, Col light);      // a T_IA8 pictur
 void tex_duo_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col dark, Col light);      // part of one (0 to 1)
 void stroke(const float (*p)[2], int n, float w, Col c, const Col *each);     // a thick line with round ends and corners; each: a colour for every point's part of it
 void tri3(const float p[3][2], const Col c[3]);               // a triangle with a colour at each corner
+typedef struct { float x, y, w, h, s0, t0, s1, t1; Col c; } Quad;
+void tex_pieces(Tex *t, const Quad *p, int n);               // many parts of one picture at once (no picture: plain boxes)
+void duo_pieces(Tex *t, const Quad *p, int n, Col light);    // the same of a T_IA8 picture, c being its dark colour
+void tex_pal(Tex *t, const void *sheet, bool repeat);         // pixel art from a pack (a .pal picture), made twice the size so it stays sharp. Not once something's been drawn in this frame
+void tex_pal_free(Tex *t);
+void tex_tile(Tex *t, bool sharp);                            // a loaded picture starts again past its edges
 void mask_part(Tex *t, float x, float y, float w, float h, float s0, float t0, float s1, float t1, Col c);   // part of one (0 to 1)
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c);   // an I8 texture, as a stencil of colour c
 

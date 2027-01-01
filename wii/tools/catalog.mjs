@@ -23,12 +23,14 @@ const WII = {
     [['+ Pad', 'Steer, with the remote sideways'], ['Stick', 'Steer with a Nunchuk or other controller'], ['+', 'Pause'], ['HOME', 'Leave'], ['2+ remotes', 'Versus: a snake each, on one board']]],
   'space-strike': ['space_scene', 'A top-down space shooter with ten worlds of ten levels. Formations dive at you and shoot back, and every world has three bosses. Fly alone, or together with up to four Wii Remotes.',
     [['Point', 'Your ship flies there; hold A to fire'], ['+ Pad', 'Fly with the remote sideways; hold 2 to fire'], ['Nunchuk', 'Fly with the stick; hold Z or A to fire'], ['+', 'Pause'], ['2+ remotes', 'Fly together, a ship each']]],
+  sproutling: ['sprout_scene', 'A pixel platformer with fifteen worlds and a boss in each. Clear it alone, with up to four on this Wii, or online in rooms of six with people on the website. Build courses of your own, and race for the best times on everyone else\'s.',
+    [['+ Pad', 'Move, with the remote sideways'], ['2', 'Jump'], ['1', 'Run, and fire when you can'], ['Nunchuk', 'Stick moves, A jumps, B runs'], ['+', 'Pause'], ['2+ remotes', 'Play together, a hero each']]],
   'bull-run': ['stocks_scene', 'Turn $10,000 into a fortune. Buy, short and trade options on live prices and news, and decide whether to risk the shady back room. The daily challenge gives everyone the same market, here and on the website.',
     [['A', 'Press what you point at'], ['+ Pad', 'Pick a stock, and buy or sell'], ['B, 1', 'How many, or the most you can'], ['2', 'Trade'], ['+, -', 'Pause, and the back room'], ['HOME', 'Menu']]],
   2048: ['g2048_scene', 'Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.',
     [['+ Pad', 'Slide every tile'], ['Hold A', 'Flick the Wii Remote to slide']]],
 };
-const ORDER = ['bull-run', 'space-strike', 'snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
+const ORDER = ['sproutling', 'bull-run', 'space-strike', 'snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
 const SHELVES = [['Ready to play', null], ['Board & puzzle', ['Board', 'Puzzle', 'Card', 'Strategy', 'Casino']], ['Racing & sports', ['Racing', 'Driving', 'Sports']],
   ['Action', ['Shooter', 'Action', 'Survival', 'Thriller', 'Platformer', 'Arcade']], ['Build & explore', ['Sandbox']]];
 let news = [], rows = [];

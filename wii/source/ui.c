@@ -292,7 +292,7 @@ int kb_frame(char *out) {
   if (gFrame / 25 & 1) rect(gW / 2 + tw / 2 + 3, 114, 2, 32, SKY);
   for (int r = 0; r < 4; r++) for (int c = 0; c < 10; c++) {
     char k[2] = {rows[kb.page][r][c], 0};
-    bool code = kb.m != KB_CODE || (strchr(kb.max == 4 ? "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" : "ABCDEFGHJKMNPQRSTUVWXYZ23456789", k[0]) && k[0]);
+    bool code = kb.m != KB_CODE || (strchr("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k[0]) && k[0]);
     if (ui_button(x0 + c * (kw + 4), y0 + r * (kh + 5), kw, kh, k[0] == ' ' ? "" : k, code ? BT_WHITE : BT_OFF) && len < kb.max) { kb.s[len] = k[0]; kb.s[len + 1] = 0; }
   }
   float y = y0 + 4 * (kh + 5) + 3;
