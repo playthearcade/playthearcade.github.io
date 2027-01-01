@@ -599,6 +599,7 @@ static void screens(void) {
     case PLAY: {
 #ifdef TRACE
       if (any.held & B_1 && any.down & B_MINUS) { P.x += L.arena >= 0 ? (L.arena + 3) * T - P.x : L.has_goal && P.x + 700 > L.gx ? L.gx - P.x - 20 : 700; P.y = 20; P.vy = 0; P.inv = 9999; sr_set_power(0, 2, false); }
+      if (any.held & B_1 && any.down & B_PLUS) { sr_state = SR_CLEARED; L.end_t = L.t; any.down &= ~B_PLUS; }
 #endif
       level_draw();
       bool lost = !pads_on(NULL); if (sr_n > 1) for (int i = 0; i < sr_n; i++) lost |= !pads[who[i]].on;

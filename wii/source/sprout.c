@@ -587,7 +587,7 @@ void sprout_scene(void) {
   net_frame(); sprout_music_frame();
   const bool playing = (st == PLAY || st == INTRO || st == CLEAR) && !ui, edit = st == EDIT && !ui;
   input_sideways(!edit || !aims()); input_sticks(playing || (st == MAP && !ui)); ui_nav(typing || ui || !(playing || edit || st == MAP));
-  if (playing) input_no_hands();
+  if (playing || (st == MAP && !ui)) input_no_hands();
   sides = false; for (int i = 0; i < 4; i++) if (pads[i].on && pads[i].side) sides = true;
   for (int i = 0; i < 4 && acc >= 1 / 60.0 - 1e-6; i++) { step(); acc -= 1 / 60.0; }
   if (acc > .1) acc = 0;
