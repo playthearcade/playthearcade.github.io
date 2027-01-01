@@ -20,7 +20,7 @@ X
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]); k = im.width / 810
-im.crop([int(v * k) for v in (100, 46, 710, 275)]).resize((128, 48), Image.LANCZOS).save(sys.argv[2])
+im.crop([int(v * k) for v in (140, 15, 670, 214)]).resize((128, 48), Image.LANCZOS).save(sys.argv[2])
 X
 (cd "$B/dist" && "$2" -m zipfile -c ../the-arcade-homebrew.zip apps)
 mkdir -p release

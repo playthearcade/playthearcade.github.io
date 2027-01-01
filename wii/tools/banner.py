@@ -2,14 +2,14 @@
 """Makes content 0 of the channel: what the Wii Menu shows. A tile (icon), a big banner and a sound.
 
 The layout and animation files follow the ones the Homebrew Channel builds (github.com/fail0verflow/hbc), which are known
-to work on real Wiis; the pictures and the sound are our own. Everything is read back and checked afterwards, because a
+to work on real Wiis, and use nothing that theirs don't; the pictures and the sound are our own. Everything is read back and checked afterwards, because a
 broken banner can stop the Wii Menu from starting.
 usage: banner.py <assets dir> <output .app> [preview .png prefix]
 """
 import hashlib, io, math, os, struct, sys
 import numpy as np
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 be = lambda f, *a: struct.pack('>' + f, *a)
@@ -17,6 +17,9 @@ pad = lambda b, n: b + bytes(-len(b) % n)
 
 
 # ---------- pictures ----------
+SLATE, SKY, ORANGE, DARK = (77, 88, 98), (52, 190, 237), (255, 90, 44), (26, 7, 0)
+
+
 def font(weight, px):
     f = TTFont(os.path.join(SRC, 'fonts', f'm-plus-rounded-1c-latin-{weight}-normal.woff'))
     f.flavor = None
@@ -26,43 +29,92 @@ def font(weight, px):
     return ImageFont.truetype(b, px)
 
 
-def logo(px):
-    k = px * 4 / 64
-    im = Image.new('RGBA', (px * 4, px * 4), (255, 90, 44, 0))
-    d = ImageDraw.Draw(im)
-    box = lambda x, y, w, h: [x * k, y * k, (x + w) * k - 1, (y + h) * k - 1]
-    d.rounded_rectangle(box(0, 0, 64, 64), 15 * k, (255, 90, 44, 255))
-    d.rounded_rectangle(box(14, 42, 36, 9), 4.5 * k, (26, 7, 0, 255))
-    d.rounded_rectangle(box(29.5, 24, 5, 20), 2.5 * k, (26, 7, 0, 255))
-    d.ellipse(box(24, 12.5, 16, 16), (26, 7, 0, 255))
-    d.ellipse(box(26.8, 15.4, 4.8, 4.8), (150, 54, 26, 255))
-    return im.resize((px, px), Image.LANCZOS)
+def over(under, mask, colour):
+    """paint a colour through a mask, on a picture that may be see-through"""
+    im = Image.new('RGBA', under.size, colour + (0,))
+    im.putalpha(mask)
+    return Image.alpha_composite(under, im)
 
 
-def words(s, px, w, h, colour):
+def shape(w, h, draw, blur=0):
+    """a mask, drawn four times as big and made smaller, so that its edges are smooth"""
+    m = Image.new('L', (w * 4, h * 4), 0)
+    draw(ImageDraw.Draw(m))
+    if blur:
+        m = m.filter(ImageFilter.GaussianBlur(blur * 4))
+    return m.resize((w, h), Image.LANCZOS)
+
+
+def box(d, x, y, w, h, r, v=255):
+    d.rounded_rectangle([x * 4, y * 4, (x + w) * 4 - 1, (y + h) * 4 - 1], r * 4, v)
+
+
+def plate(px, rim, room):
+    """the logo without its stick: the orange square in a white rim with a soft shadow, `room` bigger all round"""
+    n, k, a = px + 2 * room, px / 64, room
+    im = Image.new('RGBA', (n, n), SLATE + (0,))
+    im = over(im, shape(n, n, lambda d: box(d, a - rim, a - rim + room * .2, px + 2 * rim, px + 2 * rim, 15 * k + rim, 95), room * .22), SLATE)
+    im = over(im, shape(n, n, lambda d: box(d, a - rim, a - rim, px + 2 * rim, px + 2 * rim, 15 * k + rim)), (255, 255, 255))
+    im = over(im, shape(n, n, lambda d: box(d, a, a, px, px, 15 * k)), ORANGE)
+    return over(im, shape(n, n, lambda d: box(d, a + 14 * k, a + 42 * k, 36 * k, 9 * k, 4.5 * k)), DARK)
+
+
+def stick(px, n, lean):
+    """the logo's stick leaning some degrees: n by n, its foot at the middle of the bottom edge"""
+    k, t = px / 64, math.radians(lean)
+    at = lambda u, side=0: (n / 2 + (u * math.sin(t) + side * math.cos(t)) * k, n - 6 * k - (u * math.cos(t) - side * math.sin(t)) * k)
+    ball = lambda d, c, r, v=255: d.ellipse([(c[0] - r * k) * 4, (c[1] - r * k) * 4, (c[0] + r * k) * 4, (c[1] + r * k) * 4], v)
+
+    def rod(d):
+        d.polygon([tuple(v * 4 for v in at(u, s)) for u, s in ((0, -2.5), (22, -2.5), (22, 2.5), (0, 2.5))], 255)
+        ball(d, at(0), 2.5)
+        ball(d, at(26), 8)
+
+    im = over(Image.new('RGBA', (n, n), DARK + (0,)), shape(n, n, rod), DARK)
+    x, y = at(26)
+    return over(im, shape(n, n, lambda d: ball(d, (x - 2.8 * k, y - 2.7 * k), 2.4)), (150, 54, 26))
+
+
+def words(s, px, w, h, colour, lift=0):
     f = font(800, px)
+    draw = lambda dy: lambda d: d.text((w * 2, h * 2 + dy * 4), s, 255, font=font(800, px * 4), anchor='mm')
     im = Image.new('RGBA', (w, h), colour + (0,))
-    ImageDraw.Draw(im).text((w / 2, h / 2), s, colour + (255,), font=f, anchor='mm')
-    return im
+    if lift:
+        im = over(im, shape(w, h, draw(lift), lift * .8).point(lambda v: v * .38), SLATE)
+    return over(im, shape(w, h, draw(0)), colour)
 
 
-def cover(name, w, h, r):
-    """a game's picture in the Wii Menu's rounded grey frame"""
-    im = Image.new('RGBA', (w * 3, h * 3), (185, 193, 198, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle([0, 0, w * 3 - 1, h * 3 - 1], r * 3, (185, 193, 198, 255))
-    t = Image.open(os.path.join(SRC, 'thumbs', name + '.png')).convert('RGBA').resize((w * 3 - 24, h * 3 - 24), Image.LANCZOS)
-    m = Image.new('L', t.size, 0)
-    ImageDraw.Draw(m).rounded_rectangle([0, 0, t.width - 1, t.height - 1], (r - 4) * 3, 255)
-    im.paste(t, (12, 12), m)
-    return im.resize((w, h), Image.LANCZOS)
+def cover(name, w, h, side, top, foot):
+    """a game's picture: white rim, soft shadow, and room all round for the shadow"""
+    im = Image.new('RGBA', (w, h), SLATE + (0,))
+    tw, th = w - 2 * side, h - top - foot
+    im = over(im, shape(w, h, lambda d: box(d, side, top + 2, tw, th, 9, 130), side * .4), (52, 64, 74))
+    im = over(im, shape(w, h, lambda d: box(d, side, top, tw, th, 9)), (255, 255, 255))
+    t = Image.open(os.path.join(SRC, 'thumbs', name + '.png')).convert('RGB').resize((tw - 6, th - 6), Image.LANCZOS)
+    pic = Image.new('RGBA', (w, h))
+    pic.paste(t, (side + 3, top + 3))
+    pic.putalpha(shape(w, h, lambda d: box(d, side + 3, top + 3, tw - 6, th - 6, 6)))
+    return Image.alpha_composite(im, pic)
 
 
-def back(w, h):
-    a = np.zeros((h, w, 3), np.uint8)
-    a[:] = (237, 239, 240)
-    a[np.arange(h) % 8 < 4] = (246, 248, 249)
-    return Image.fromarray(a).convert('RGBA')
+def column(h, stops, stripes=()):
+    """a picture 16 wide to pull across the screen: colours from top to bottom, with fine stripes between some heights"""
+    ys = np.arange(h) + .5
+    a = np.stack([np.interp(ys, [y for y, _ in stops], [c[i] for _, c in stops]) for i in range(3)], 1)
+    for y0, y1, much in stripes:
+        a[(ys >= y0) & (ys < y1) & (np.arange(h) % 4 < 2)] += much
+    return Image.fromarray(np.repeat(np.clip(a + .5, 0, 255).astype(np.uint8)[:, None], 16, 1)).convert('RGBA')
+
+
+def glow(w, h, colour, much, lean=0):
+    """light that fades out to all sides; leaning, it's a beam"""
+    y, x = np.mgrid[0:h, 0:w]
+    u, v = (x + .5) / w * 2 - 1, (y + .5) / h * 2 - 1
+    d = np.sqrt(u * u + v * v) if not lean else np.maximum(np.abs(u + v * lean) / (1 - lean), np.abs(v) ** 6)
+    a = np.zeros((h, w, 4), np.uint8)
+    a[..., :3] = colour
+    a[..., 3] = (np.clip(1 - d, 0, 1) ** 1.5 * much).astype(np.uint8)
+    return Image.fromarray(a)
 
 
 # ---------- textures ----------
@@ -143,7 +195,13 @@ def items(fourcc, head, entries, lsize=4, offset=0):
 
 
 class Pic:
-    def __init__(s, name, mat, x, y, w, h, alpha=255, colours=(0xffffffff,) * 4, uv=(0, 0, 1, 1), flags=0x504):
+    def __init__(s, name, mat, x, y, w, h, alpha=255, uv=(0, 0, 1, 1)):
+        s.__dict__.update(locals())
+
+
+class Box:
+    """things that move together"""
+    def __init__(s, name, x, y, inside):
         s.__dict__.update(locals())
 
 
@@ -160,18 +218,27 @@ def brlyt(w, h, textures, pics):
         m += be('I', 1 | 1 << 4 | 1 << 8 | 1 << 23) + be('HBB', i, 0, 0) + be('5f', 0, 0, 0, 1, 1) + be('II', 0x01041e00, 0x77000000)
         mats.append(m)
     sec.append(items(b'mat1', be('HH', len(mats), 0), mats))
+    names = {t[:-4]: i for i, t in enumerate(textures)}
     sec.append(b'pan1' + be('I', 76) + pane('pan1', 'RootPane', 0, 0, w, h, 255, 0x104))
     sec.append(b'pas1' + be('I', 8))
-    for p in pics:
-        a, b, c, d = p.uv
-        sec.append(b'pic1' + be('I', 128) + pane('pic1', p.name, p.x, p.y, p.w, p.h, p.alpha, p.flags) + be('4IHH8f', *p.colours, p.mat, 0x100, a, b, c, b, a, d, c, d))
+    def put(what):
+        for p in what:
+            if isinstance(p, Box):
+                sec.extend([b'pan1' + be('I', 76) + pane('pan1', p.name, p.x, p.y, 0, 0, 255, 0x104), b'pas1' + be('I', 8)])
+                put(p.inside)
+                sec.append(b'pae1' + be('I', 8))
+            else:
+                a, b, c, d = p.uv
+                sec.append(b'pic1' + be('I', 128) + pane('pic1', p.name, p.x, p.y, p.w, p.h, p.alpha, 0x504) + be('4IHH8f', *(0xffffffff,) * 4, names[p.mat], 0x100, a, b, c, b, a, d, c, d))
+
+    put(pics)
     sec.append(b'pae1' + be('I', 8))
     sec.append(b'grp1' + be('I16sHH', 28, b'RootGroup', 0, 0))
     body = b''.join(sec)
     return b'RLYT' + be('IIHH', 0xfeff0008, len(body) + 16, 16, len(sec)) + body
 
 
-X, Y, SX, SY, ALPHA = (b'RLPA', 0), (b'RLPA', 1), (b'RLPA', 6), (b'RLPA', 7), (b'RLVC', 16)
+X, Y, ALPHA = (b'RLPA', 0), (b'RLPA', 1), (b'RLVC', 16)        # the Homebrew Channel's banner moves with these three, so only these
 
 
 def brlan(frames, anims):
@@ -249,31 +316,70 @@ def chime():
 
 
 # ---------- the tile and the banner ----------
-LOOP = 480
-bob = lambda y, a, n=LOOP: [(0, y, 0), (n / 4, y + a, 0), (n / 2, y, 0), (3 * n / 4, y - a, 0), (n, y, 0)]
-GAMES = ['chess', 'block-drop', 'checkers', '2048', 'cube-assault', 'sproutling']
+# On a wide TV the Wii Menu keeps pictures in shape, but may set their middles further apart. So everything that has to
+# line up is in the middle (x = 0), and games may stand closer together or further apart.
+LEANS = [-18, -9, 0, 9, 18]
 
-icon_tex = {'back.tpl': (back(176, 96), 4), 'logo.tpl': (logo(64), 6), 'title.tpl': (words('The Arcade', 25, 144, 32, (77, 88, 98)), 6)}
-icon_pics = [Pic('back', 0, 0, 0, 176, 96), Pic('logo', 1, 0, 12, 52, 52), Pic('title', 2, 0, -31, 144, 32)]
-icon_anim = {'logo': {Y: bob(12, 2)}}
 
-ban_tex = {'back.tpl': (back(408, 232), 4), 'logo.tpl': (logo(128), 6), 'title.tpl': (words('The Arcade', 74, 420, 92, (77, 88, 98)), 6)}
-ban_pics = [Pic('back', 0, 0, 0, 832, 464), Pic('board', 3, 0, -129, 832, 16, colours=(0xffffffff, 0xffffffff, 0xe3e8eaff, 0xe3e8eaff)),
-            Pic('edge', 3, 0, -139, 832, 4, colours=(0xaab3b8ff,) * 4), Pic('logo', 1, -208, 92, 124, 124), Pic('title', 2, 74, 92, 420, 92)]
-ban_tex['white.tpl'] = (Image.new('RGBA', (8, 8), (255, 255, 255, 255)), 4)
-ban_start = {'logo': {ALPHA: [(0, 0, 0), (24, 255, 0)], SX: [(0, .6, 0), (30, 1.06, 0), (44, 1, 0)], SY: [(0, .6, 0), (30, 1.06, 0), (44, 1, 0)]}, 'title': {ALPHA: [(0, 0, 0), (20, 0, 0), (50, 255, 0)]}}
-ban_loop = {'logo': {Y: bob(92, 4)}}
-for i, g in enumerate(GAMES):
-    x = -250 + i * 100                         # all inside a 4:3 TV's picture too
-    ban_tex[g + '.tpl'] = (cover(g, 128, 76, 12), 6)
-    ban_pics.append(Pic('game%d' % i, 4 + i, x, -90, 94, 56))
-    a = 40 + i * 8
-    ban_start['game%d' % i] = {Y: [(0, 330, 0), (a, 330, 0), (a + 26, -90, 0), (a + 34, -82, 0), (a + 42, -90, 0)]}
-    ban_loop['game%d' % i] = {Y: [(0, -90, 0)] + ([(40 + i * 60, -90, 0), (54 + i * 60, -78, 0), (68 + i * 60, -90, 0)]) + [(LOOP, -90, 0)]}
-START = 130
-for a in ban_start.values():                       # every track ends where the loop begins
-    for k in a.values():
-        k.append((START, k[-1][1], 0))
+def wiggle(loop, starts):
+    """the stick is pushed left and right: its five pictures take turns. A new one is there before the old one goes."""
+    turns = [(0, 2)]
+    for at in starts:
+        for i, pose in enumerate((1, 0, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2)):
+            at += 14 if i and (1, 0, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2)[i - 1] in (0, 4) else 7
+            turns.append((at, pose))
+    out = {'stick%d' % p: [(0, 255 if p == 2 else 0, 0)] for p in range(5)}
+    for i, (at, pose) in enumerate(turns):
+        if i:
+            out['stick%d' % pose] += [(at, 0, 0), (at + 3, 255, 0)]
+            out['stick%d' % turns[i - 1][1]] += [(at + 3, 255, 0), (at + 6, 0, 0)]
+    return {k: {ALPHA: v + [(loop, v[-1][1], 0)]} for k, v in out.items()}
+
+
+def sticks(px, n, x, y):
+    return [Pic('stick%d' % p, 'stick%d' % p, x, y + n / 2 - 6 * px / 64, n, n, 255 if p == 2 else 0) for p in range(5)]
+
+
+WHITE = (255, 255, 255)
+icon_tex = {'back.tpl': (column(96, [(0, (252, 253, 254)), (66, (222, 233, 240)), (96, (206, 221, 231))], [(0, 96, 3)]), 6), 'plate.tpl': (plate(50, 3, 9), 6), 'title.tpl': (words('The Arcade', 20, 120, 28, SLATE), 6)}
+icon_tex |= {'stick%d.tpl' % i: (stick(50, 36, a), 6) for i, a in enumerate(LEANS)}
+FOOT = (32 - 45.5) / 64                            # the stick's foot, from the logo's middle
+icon_pics = [Pic('back', 'back', 0, 0, 176, 96), Pic('plate', 'plate', 0, 14, 68, 68), *sticks(50, 36, 0, 14 + 50 * FOOT), Pic('title', 'title', 0, -31, 120, 28)]
+ICON_LOOP = 480
+icon_anim = wiggle(ICON_LOOP, [150])
+
+GAMES = ['chess', 'block-drop', 'checkers', '2048', 'sproutling', 'cube-assault', 'rocket-rivals']
+STEP, CW, CH, UNDER, FLOOR, LOGO = 172, 176, 112, 12, -114, (150, 100)
+LOOP, START = STEP * len(GAMES), 110               # the shelf moves one dot a frame, and is back where it began after all the games
+# heights are from the top of a picture 464 high: 232 is the middle
+ban_tex = {'back.tpl': (column(464, [(0, (253, 254, 255)), (120, (246, 249, 251)), (226, (222, 232, 239)), (226.01, (150, 162, 170)), (229, (172, 183, 190)), (242, (196, 205, 211)), (346, (222, 228, 232)),
+                                      (346.01, (206, 211, 214)), (464, (232, 235, 237))], [(0, 226, 3)]), 6),
+           'glow.tpl': (glow(64, 32, WHITE, 255), 6), 'plate.tpl': (plate(LOGO[1], 5, 20), 6), 'title.tpl': (words('The Arcade', 72, 408, 80, SLATE, 3), 6),
+           'board.tpl': (column(24, [(0, WHITE), (13, (226, 231, 234)), (13.01, (158, 169, 176)), (16, (172, 182, 188)), (16.01, SKY), (20, SKY), (20.01, (190, 198, 203)), (24, (206, 211, 214))]), 6),
+           'shine.tpl': (glow(64, 64, WHITE, 235, .45), 6)}
+ban_tex |= {'stick%d.tpl' % i: (stick(LOGO[1], 68, a), 6) for i, a in enumerate(LEANS)}
+ban_tex |= {g + '.tpl': (cover(g, CW - 32, CH - 20, 7, 7, 9), 6) for g in GAMES}
+spots = [i * STEP for i in range(-3, len(GAMES) + 4)]
+row = [Pic('game%d' % i, GAMES[(i - 3) % len(GAMES)], x, FLOOR - UNDER + CH / 2, CW, CH) for i, x in enumerate(spots)]
+ban_pics = [Pic('back', 'back', 0, 0, 832, 464), Pic('glow', 'glow', 0, 118, 760, 330), Box('shelf', 0, 0, row), Pic('board', 'board', 0, FLOOR - 9, 832, 24),
+            Pic('title', 'title', 0, 49, 408, 80), Pic('plate', 'plate', 0, LOGO[0], LOGO[1] + 40, LOGO[1] + 40), *sticks(LOGO[1], 68, 0, LOGO[0] + LOGO[1] * FOOT), Pic('shine', 'shine', -520, 104, 150, 216)]
+
+
+def hump(x):
+    """games rise a little as they pass the middle: height and slope"""
+    u = min(1, abs(x) / (STEP * .9))
+    return 13 * (1 - u * u * (3 - 2 * u)), (13 * 6 * u * (1 - u) / (STEP * .9)) * (1 if x > 0 else -1)
+
+
+ban_loop = {'shelf': {X: [(0, 0, -1), (LOOP, -LOOP, -1)]}, 'shine': {X: [(0, -520, 0), (420, -520, 0), (490, 520, 0), (LOOP, 520, 0)]}} | wiggle(LOOP, [150, 760])
+ban_start = {'shelf': {X: [(0, 1000, -17), (START, 0, -1)]}, 'shine': {X: [(0, -520, 0), (START, -520, 0)]},
+             'title': {ALPHA: [(0, 0, 0), (34, 0, 0), (62, 255, 0), (START, 255, 0)], Y: [(0, 39, 0), (34, 39, 0), (66, 49, 0), (START, 49, 0)]}}
+for n, (p, y) in {q.name: (q, q.y) for q in ban_pics if not isinstance(q, Box) and q.name[:5] in ('plate', 'stick')}.items():
+    ban_start[n] = {Y: [(0, y + 190, 0), (22, y, -13), (32, y + 22, 0), (42, y, -4), (48, y + 5, 0), (54, y, 0), (START, y, 0)]}
+for p, x in zip(row, spots):                       # where each game is at the start, and the frames at which it's on its way past the middle
+    keys = sorted({0, LOOP} | {t for t in (x - STEP * .9, x, x + STEP * .9) if 0 < t < LOOP})
+    ban_loop[p.name] = {Y: [(t, p.y + hump(x - t)[0], hump(x - t)[1]) for t in keys]}
+    ban_start[p.name] = {Y: [(0, p.y, 0), (70, p.y, 0), (START, p.y + hump(x)[0], hump(x)[1])]}
 
 
 def section(kind, w, h, tex, pics, anims):
@@ -284,7 +390,7 @@ def section(kind, w, h, tex, pics, anims):
     return u8(f)
 
 
-icon = section('icon', 170, 96, icon_tex, icon_pics, {'icon': (LOOP, icon_anim)})
+icon = section('icon', 170, 96, icon_tex, icon_pics, {'icon': (ICON_LOOP, icon_anim)})
 banner = section('banner', 810, 456, ban_tex, ban_pics, {'banner_Start': (START, ban_start), 'banner_Loop': (LOOP, ban_loop)})
 sound = bns(chime())
 arc = u8({'meta/icon.bin': imd5(icon), 'meta/banner.bin': imd5(banner), 'meta/sound.bin': imd5(sound)})
@@ -339,7 +445,7 @@ def check(app):
         ly = f[f'arc/blyt/{kind}.brlyt']
         magic, bom, size, hlen, n = up('4sIIHH', ly, 0)
         assert (magic, bom, size, hlen) == (b'RLYT', 0xfeff0008, len(ly), 16)
-        at, texs, mats, pics, depth, seen = 16, [], [], {}, 0, []
+        at, texs, mats, panes, inside, last, seen = 16, [], [], {}, [], None, []
         for _ in range(n):
             cc, ln = up('4sI', ly, at)
             assert ln % 4 == 0 and at + ln <= len(ly)
@@ -356,19 +462,34 @@ def check(app):
                     t = up('H', sec, o + 0x40)[0]
                     assert t < len(texs)
                     mats.append(t)
-            elif cc == b'pic1':
-                assert depth == 1 and ln == 128
+            elif cc in (b'pan1', b'pic1'):
                 name = sec[12:36].rstrip(b'\0').decode()
-                m = up('H', sec, 0x5c)[0]
-                assert m < len(mats) and len(name) < 16
-                pics[name] = (up('H', sec, 10)[0] / 256, up('10f', sec, 36), up('4I', sec, 0x4c), texs[mats[m]])
-            depth += (cc == b'pas1') - (cc == b'pae1')
+                flags, alpha = up('HH', sec, 8)
+                assert ln == (128 if cc == b'pic1' else 76) and name not in panes and len(name) < 16 and bool(inside) == (name != 'RootPane')
+                assert flags == (0x504 if cc == b'pic1' else 0x104) and alpha % 256 == 0
+                tex = None
+                if cc == b'pic1':
+                    m = up('H', sec, 0x5c)[0]
+                    assert m < len(mats) and sec[0x4c:0x5c] == b'\xff' * 16 and up('8f', sec, 0x60) == (0, 0, 1, 0, 0, 1, 1, 1)
+                    tex = texs[mats[m]]
+                panes[name] = dict(up=list(inside), alpha=alpha // 256, at=up('10f', sec, 36), tex=tex)
+                last = name
+            elif cc == b'pas1':
+                assert panes[last]['tex'] is None
+                inside.append(last)
+            elif cc == b'pae1':
+                inside.pop()
             at += ln
-        assert at == len(ly) and depth == 0 and seen[:3] == [b'lyt1', b'txl1', b'mat1'] and seen[-1] == b'grp1'
+        assert at == len(ly) and not inside and seen[:3] == [b'lyt1', b'txl1', b'mat1'] and seen[-1] == b'grp1' and len(panes) < 64
+        assert len(set(texs)) == len(texs) and {'arc/timg/' + t for t in texs} == {n for n in f if n.startswith('arc/timg/')}
+        pictures, moves = {}, {}
         for t in texs:
             d = f['arc/timg/' + t]
             hh, ww, fmt, o = up('HHII', d, 0x14)
-            assert up('5I', d, 0) == (0x0020AF30, 1, 12, 0x14, 0) and ww % 4 == hh % 4 == 0 and o % 32 == 0 and len(d) == o + ww * hh * (4 if fmt == 6 else 2)
+            assert up('5I', d, 0) == (0x0020AF30, 1, 12, 0x14, 0) and ww % 4 == hh % 4 == 0 and o % 32 == 0 and fmt == 6 and len(d) == o + ww * hh * 4 and max(ww, hh) <= 1024
+            q = np.frombuffer(d, np.uint8, offset=o).reshape(hh // 4, ww // 4, 2, 4, 4, 2)          # to pixels again
+            q = np.concatenate([q[:, :, 0, ..., 1:], q[:, :, 1], q[:, :, 0, ..., :1]], -1)
+            pictures[t] = Image.fromarray(q.swapaxes(1, 2).reshape(hh, ww, 4).copy())
         for name, d in f.items():
             if not name.endswith('.brlan'):
                 continue
@@ -377,10 +498,12 @@ def check(app):
             p = d[16:]
             assert p[:4] == b'pai1' and up('I', p, 4)[0] == len(p)
             frames, flag, cnt, off = up('HHII', p, 8)
+            move = moves[name[9:-6]] = {'frames': frames}
             for i in range(cnt):
                 so = up('I', p, off + 4 * i)[0]
                 who = p[so:so + 20].rstrip(b'\0').decode()
-                assert who in pics, who
+                assert who in panes and who not in move, who
+                move[who] = {}
                 for j in range(p[so + 20]):
                     co = so + up('I', p, so + 24 + 4 * j)[0]
                     assert p[co:co + 4] in (b'RLPA', b'RLVC')
@@ -388,29 +511,54 @@ def check(app):
                         eo = co + up('I', p, co + 8 + 4 * k)[0]
                         t, typ, nk, _, ko = up('HHHHI', p, eo)
                         keys = [up('fff', p, eo + ko + 12 * q) for q in range(nk)]
+                        assert t == 16 and p[co:co + 4] == b'RLVC' or t in (0, 1) and p[co:co + 4] == b'RLPA'        # alpha, x and y
                         assert typ == 0x200 and nk and eo + ko + 12 * nk <= len(p)
-                        assert all(a[0] < b[0] for a, b in zip(keys, keys[1:])) and 0 <= keys[0][0] and keys[-1][0] <= frames, (who, keys)
+                        assert all(a[0] < b[0] for a, b in zip(keys, keys[1:])) and 0 <= keys[0][0] and keys[-1][0] == frames, (who, keys)
+                        move[who][t] = keys
+        res[kind] = panes, pictures, moves
+        for a, b in (('banner_Start', 'banner_Loop'), ('banner_Loop', 'banner_Loop')) if kind == 'banner' else (('icon', 'icon'),):
+            one, two = (draw(res[kind], n, t, 405 if kind == 'banner' else 85, 228 if kind == 'banner' else 48, 1) for n, t in ((a, moves[a]['frames']), (b, 0)))
+            assert np.abs(np.asarray(one, int) - np.asarray(two, int)).max() <= 3, (a, b, 'jumps')
     return res
 
 
+def track(keys, t):
+    """what the Wii makes of keys: a curve through each, with its slope"""
+    if t >= keys[-1][0]:
+        return keys[-1][1]
+    for (a, v, m), (b, w, n) in zip(keys, keys[1:]):
+        if a <= t < b:
+            d = b - a
+            u = (t - a) / d
+            return v + (w - v) * u * u * (3 - 2 * u) + d * u * (1 - u) * (m * (1 - u) - n * u)
+    return keys[0][1]
+
+
+def draw(section, name, t, half, tall, k, spread=1, squash=1):
+    """a picture of the section at a frame of one of its animations, from what's in the file"""
+    panes, pictures, moves = section
+    im, m = Image.new('RGBA', (round(half * 2 * k), tall * 2 * k), (0, 0, 0, 255)), moves[name]
+    val = lambda n, what, v: track(m[n][what], t) if what in m.get(n, {}) else v
+    for n, p in panes.items():
+        al = val(n, 16, p['alpha'])
+        if p['tex'] is None or al <= 0:
+            continue
+        x, y = (sum(val(q, i, panes[q]['at'][i]) for q in [*p['up'], n]) for i in (0, 1))
+        w, h = p['at'][8:]
+        x0, y0, w, h = (half + x * spread - w * squash / 2) * k, (tall - y - h / 2) * k, w * squash * k, h * k
+        if x0 > im.width or x0 + w < 0 or y0 > im.height or y0 + h < 0:
+            continue
+        src = pictures[p['tex']]
+        lay = src.transform(im.size, Image.AFFINE, (src.width / w, 0, -x0 * src.width / w, 0, src.height / h, -y0 * src.height / h), Image.BILINEAR)
+        if al < 255:
+            lay.putalpha(lay.getchannel('A').point(lambda v: v * al / 255))
+        im = Image.alpha_composite(im, lay)
+    return im.convert('RGB')
+
+
 res = check(open(OUT, 'rb').read())
-print('channel tile: %d KB, all checks passed' % (len(app) // 1024))
+print('channel tile: %d KB (banner %d, tile %d, sound %d), all checks passed' % (len(app) // 1024, len(banner) // 1024, len(icon) // 1024, len(sound) // 1024))
 
 if len(sys.argv) > 3:                              # roughly what the Wii Menu will draw
-    for kind, w, h, tex, pics, anim, fr in (('icon', 170, 96, icon_tex, icon_pics, icon_anim, 0), ('banner', 810, 456, ban_tex, ban_pics, ban_loop, 54)):
-        k = 2
-        im = Image.new('RGBA', (w * k, h * k))
-        names = list(tex)
-        for p in pics:
-            t = tex[names[p.mat]][0].convert('RGBA').resize((int(p.w * k), int(p.h * k)), Image.BICUBIC)
-            if p.colours[0] != 0xffffffff:
-                t = ImageChops.multiply(t, Image.new('RGBA', t.size, tuple(p.colours[0].to_bytes(4, 'big'))))
-            y = p.y
-            for key, v in anim.get(p.name, {}).items():
-                if key == Y:
-                    y = next((b for a, b, _ in reversed(v) if a <= fr), y)
-            im.alpha_composite(Image.new('RGBA', im.size), (0, 0))
-            layer = Image.new('RGBA', im.size)
-            layer.paste(t, (int((w / 2 + p.x - p.w / 2) * k), int((h / 2 - y - p.h / 2) * k)))
-            im = Image.alpha_composite(im, layer)
-        im.convert('RGB').save(f'{sys.argv[3]}-{kind}.png')
+    draw(res['banner'], 'banner_Loop', 86, 405, 228, 2).save(sys.argv[3] + '-banner.png')
+    draw(res['icon'], 'icon', 0, 85, 48, 2).save(sys.argv[3] + '-icon.png')
