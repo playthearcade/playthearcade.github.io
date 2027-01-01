@@ -1,8 +1,17 @@
 # The Arcade for Wii
 
-The Arcade as a Wii channel: shelves of games, with Chess and Checkers playable online against people on the website,
-Krill Dive with the website's own daily dive, leaderboard and lobbies, Blocktris, 2048, Social with friends and private messages, and the Global chat. Native C for the Wii; it talks to the same
-Cloudflare server as the website.
+The Arcade as a Wii channel: shelves of games, with Chess, Checkers and UNO! playable online against people on the website,
+Krill Dive with the website's own daily dive, leaderboard (earlier days too) and lobbies, Blocktris, 2048, Social with friends and private
+messages, and the Global chat. Native C for the Wii; it talks to the same Cloudflare server as the website.
+
+It's part of who's online on the website: it shows how many people are on The Arcade and what they're playing, and the website's
+Players page shows "Playing Chess" and so on for someone on a Wii. The games' update notes come straight from the website.
+
+## Several Wii Remotes
+
+With a second remote connected, Chess and Checkers give each one a side: only that remote can move its pieces, and the board turns
+round for each go. Krill Dive has a mode for two to four remotes, each with its own keys on its own part of the screen. These are
+only on the Wii.
 
 Social is the website's, without calls and screen sharing. Videos show their picture and voice notes their length; they
 play on the website. Posts written on the Wii are text. Uploading pictures and making group chats is done on the website.

@@ -1,15 +1,15 @@
 {
- "version": 5,
- "build": 7,
- "notes": "Krill Dive is here: the same daily dive, leaderboard and Versus lobbies as the website. Fixes to Chess and Checkers.",
+ "version": 6,
+ "build": 8,
+ "notes": "UNO! is here. See who's online, play Chess and Checkers with a Wii Remote each, dive with up to four in Krill Dive, and look up earlier days on its leaderboard.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 9350080,
-  "sha256": "cf6ac1f9722bffcd011e134e82c1cf9274663139b4711a27ffe055aa04097994"
+  "size": 9608448,
+  "sha256": "0f8fed02856c3bc6b86651fa428da7aa755b20476753ff656c0db4a8e6b07c31"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 8410080,
-  "sha256": "04ffdf6dbc95de528bec589a581634b79a7fc10a7be33646ba5f1e80a0cc62d4"
+  "size": 8668480,
+  "sha256": "830b99da8d1fa6eca167d76453247da4b024dc18c2deaa66bd1f0622cc5b8d9a"
  }
 }

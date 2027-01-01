@@ -6,6 +6,7 @@ typedef struct {
   Scene play;                    // NULL: not on the Wii yet
   int shelf, news, nnews;
   struct { const char *key, *does; } keys[6];
+  const char *updated;           // the day the website's copy last changed, when this was built
 } GameInfo;
 typedef struct { const char *date, *title, *text; } News;
 extern const GameInfo games[];

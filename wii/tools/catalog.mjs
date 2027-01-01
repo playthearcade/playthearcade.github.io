@@ -16,7 +16,7 @@ const WII = {
   'block-drop': ['tris_scene', 'Fit the falling blocks together and clear lines. Every ten lines it gets faster. Hold a piece for later, and see where yours will land.',
     [['Sideways', '2 and 1 rotate, A holds a piece'], ['Pointing', 'A and B rotate, - holds a piece'], ['+ Pad', 'Move the piece'], ['Up', 'Hard drop'], ['Down', 'Soft drop'], ['+', 'Pause']]],
   'krill-dive': ['krill_scene', 'A daily trivia game where rare answers score more. Everyone gets the same seven prompts each day, with 25 seconds for each, and every point sinks your krill deeper toward the trench floor at 7,000 m. The daily dive, its leaderboard and Versus lobbies are shared with the website.',
-    [['A', 'Press a key'], ['B', 'Delete'], ['-', 'Space'], ['+', 'Send your answer'], ['+ Pad', 'Move between the keys'], ['HOME', 'Stop the dive']]],
+    [['A', 'Press a key'], ['B', 'Delete'], ['-', 'Space'], ['+', 'Send your answer'], ['+ Pad', 'Move between the keys'], ['2+ remotes', 'Dive on one Wii, each with your own keys']]],
   uno: ['uno_scene', 'The classic card game for 2 to 10 players. Match the pile by colour, number or symbol, play action cards, and call UNO on your last card. Play Classic, No Mercy or Flip against bots, or online with friends on the website and other Wiis.',
     [['A', 'Play a card, or draw from the pile'], ['B', 'Draw when nothing matches'], ['1', 'Call UNO!'], ['-', 'Sort your cards'], ['+ Pad', 'Move along your cards'], ['+', 'Menu']]],
   2048: ['g2048_scene', 'Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.',
@@ -38,7 +38,7 @@ SHELVES.forEach(([, cats], si) => {
       if (!h) { const i = t.indexOf('. '); h = i > 0 && i < 70 ? t.slice(0, i) : x.title + ' update'; if (i > 0 && i < 70) t = t.slice(i + 2); }
       news.push(`{${C(day(n.date))}, ${C(h)}, ${C(t)}}`);
     }
-    rows.push(`  {${C(x.id)}, ${C(x.title)}, ${C(x.category)}, ${C(wii ? wii[1] : x.description || x.tagline)}, thumb_${x.id.replace(/-/g, '_')}_bin, ${wii ? wii[0] : 'NULL'}, ${si}, ${first}, ${news.length - first},\n    {${(wii ? wii[2] : []).map(k => `{${C(k[0])}, ${C(k[1])}}`).join(', ') || '{0}'}}},`);
+    rows.push(`  {${C(x.id)}, ${C(x.title)}, ${C(x.category)}, ${C(wii ? wii[1] : x.description || x.tagline)}, thumb_${x.id.replace(/-/g, '_')}_bin, ${wii ? wii[0] : 'NULL'}, ${si}, ${first}, ${news.length - first},\n    {${(wii ? wii[2] : []).map(k => `{${C(k[0])}, ${C(k[1])}}`).join(', ') || '{0}'}}, ${C((x.updated || x.added || '').slice(0, 10))}},`);
   }
 });
 const left = w.GAMES.length - rows.length;

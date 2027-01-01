@@ -3,6 +3,7 @@
 #include "net.h"
 #include "catalog.h"
 #include "online.h"
+#include "live.h"
 #include "rules.h"
 #include "save.h"
 #include "update.h"
@@ -32,6 +33,7 @@ int main(void) {
     input_update();
     net_answers();
     online_frame(where());
+    live_frame();
 #ifdef TRACE
     {                                        // for tests in an emulator: where the hand is, and how long a frame takes
       static u64 t; static u32 worst; u32 us = ticks_to_microsecs(gettime() - t); t = gettime();

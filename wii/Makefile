@@ -5,8 +5,8 @@ MBEDTLS ?= mbedtls
 PYTHON  ?= python3
 B       ?= build
 DEFS    ?=
-VERSION ?= 5
-BUILD   ?= 7
+VERSION ?= 6
+BUILD   ?= 8
 CFLAGS  := -O2 -g -Wall -Wno-format-truncation -ffunction-sections -fdata-sections $(MACHDEP) -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include -I$(PORTLIBS_PATH)/wii/include \
            -I$(MBEDTLS)/include -Isource -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' -DAPP_VERSION=$(VERSION) -DAPP_BUILD=$(BUILD) $(DEFS)
 LDFLAGS := -g $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$@.map

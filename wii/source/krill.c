@@ -5,6 +5,7 @@
 #include "input.h"
 #include "krilldata.h"
 #include "net.h"
+#include "live.h"
 #include "pack.h"
 #include "rules.h"
 #include "save.h"
@@ -20,12 +21,17 @@
 #define C_LINE 0xa0dcff38u
 #define C_KRILL 0xff7a59ffu
 #define C_GOLD 0xffd23fffu
+#ifndef KD_FAST                              // (for tests: short rounds)
 #define READ_MS 3000
 #define ANSWER_MS 25000
+#else
+#define READ_MS 500
+#define ANSWER_MS 7000
+#endif
 static const Col TIER[5] = {0x9aa7b2ff, 0x3fa9ffff, 0xff4d5eff, 0xb06bffff, 0xffd23fff};
 static const char *const TNAME[5] = {"PLANKTON", "SHALLOWS", "REEF", "ABYSS", "TRENCH FIND"}, *const TWHAT[5] = {"Common", "Uncommon", "Rare", "Very niche", "Rarest of all"};
 static const struct { int m; const char *name; } ZONE[] = {{0, "Sunlight zone"}, {200, "Twilight zone"}, {1000, "Midnight zone"}, {4000, "Abyssal zone"}, {6000, "Hadal trench"}, {7000, "Perfect dive: the trench floor"}};
-enum { HOME, DIVE, RESULTS, BOARD, LOBBY, HOW, XBOARD };
+enum { HOME, DIVE, RESULTS, BOARD, LOBBY, HOW, XBOARD, PARTY_LOBBY, PARTY, PARTY_END };
 static int scr;
 static char toast_s[90];
 static u32 toast_at;
@@ -204,6 +210,7 @@ static int num(json_t *o, const char *k) { return (int)json_number_value(json_ob
 
 // ---------- the leaderboards ----------
 static json_t *board_now, *days, *full[64], *xtop;      // today's; the list of days; each day's in full, by day & 63
+static bool full_final[64];
 static int board_day, full_day[64], view, online;       // online: 0 not asked yet, 1 yes, -1 couldn't reach it, -2 it isn't letting Wiis in
 static u32 board_at;
 static void keep(json_t **to, json_t *j) { json_decref(*to); *to = json_incref(j); }
@@ -252,6 +259,7 @@ static struct { bool daily, vs, xmas; int date, score, n, gen; } R;
 static bool quit_ask;
 static void vs_progress(bool done);
 static void vs_check(void);
+static int pads_here(void);
 
 static void share(Result *r, int c, int n) {
   if (!n) strcpy(r->share, "Not counted (offline)");
@@ -479,6 +487,10 @@ static void vs_check(void) {                           // nobody moves on alone:
   if (now - run.all >= 2300 && now - run.shown >= 2300) next();
 }
 
+// what divers on this Wii are up to (see below)
+typedef struct { bool in, locked, picked, over; int a[KD_ROUNDS], pts[KD_ROUNDS], score, shake, note_t, r, c; char typed[44], note[64], name[KD_ROUNDS][72]; } Mate;
+static struct { Mate p[4]; int ids[KD_ROUNDS], i, n, phase, last_sec, order[4]; u32 t0, shown; bool stop; } pt;      // phase: 0 read, 1 answer, 2 the answers
+
 // ---------- screens ----------
 static float M;                                       // the margin at the sides
 static void strip(float y) {                          // how everyone in this game is doing
@@ -647,6 +659,13 @@ static const char *why_offline(void) { return online == -2 ? "The Arcade's serve
 static void head(const char *t) { text(FL, 34, M, 40, AL, C_INK, t); }
 static bool back(void) { bool b = btn(gW - M - 110, 22, 110, 36, "Back", false, true) || any.down & B_B; if (b && any.down & B_B) sfx(S_BACK); return b; }
 static void clock_(float x, float y, Align a, float px) { int s = secs_left(); textf(FM, px, x, y, a, C_GOLD, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60); }
+static float dscroll;
+static void open_board(void) {
+  scr = BOARD; view = 0; scroll = dscroll = 0;
+  if (online < 0) { connect_(); return; }
+  send_score();
+  net_ask("POST", "/kd/lb-days", false, json_object(), got_days, 0);          // the finished days, as the website does each time it's opened
+}
 static void board(void) {
   int today = day_now(), np = 0, past[64];
   json_t *tops[64];
@@ -655,34 +674,65 @@ static void board(void) {
     for (int d = today - 1; d > today - 64 && d > 0; d--) { char s[11]; kd_date(d, s); if (!strcmp(s, str(o, "d")) && num(o, "n")) { int k = np++; while (k && past[k - 1] < d) { past[k] = past[k - 1]; tops[k] = tops[k - 1]; k--; } past[k] = d; tops[k] = o; break; } }
   }
   if (view > np) view = np;
-  if (view < 0) view = 0;
-  int d = view ? past[view - 1] : today;
-  json_t *l = view ? full_day[d & 63] == d ? json_object_get(full[d & 63], "list") : NULL : today_list(), *top = l ? l : view ? json_object_get(tops[view - 1], "top") : NULL;
-  int n = l ? (int)json_array_size(l) : view ? num(tops[view - 1], "n") : 0;
   if (!view && now_ms() - board_at > 30000 && online == 1) ask_board(today);          // the newest day keeps updating
-  static int asked;
-  if (view && !l && asked != d) { asked = d; ask_board(d); }
   head("Leaderboard");
-  float lw = (gW - 2 * M) * .46f, rx = M + lw + 14, rw = gW - M - rx;
+  float lw = (gW - 2 * M) * .46f, rx = M + lw + 14, rw = gW - M - rx, tx = M + text_w(FL, 34, "Leaderboard") + 16, tw = (gW - M - 120 - tx) / 2;
+  if (tw > 150) tw = 150;
+  if (btn(tx, 22, tw - 6, 36, "Today", !view, true)) { view = 0; scroll = 0; }
+  if (btn(tx + tw, 22, tw - 6, 36, "Previous days", view > 0, np > 0) && !view) { view = 1; scroll = dscroll = 0; }
   panel(M, 78, lw, 370);
-  if (btn(M + 12, 92, 40, 36, "<", false, view < np)) { view++; scroll = 0; asked = 0; }
-  if (btn(M + lw - 52, 92, 40, 36, ">", false, view > 0)) { view--; scroll = 0; asked = 0; }
-  text(FM, 21, M + lw / 2, 101, AC, C_INK, view ? day_label(d, true) : "Today");
-  textf(FS, 14, M + lw / 2, 123, AC, C_MUTE, "Dive #%d", d);
-  podium(top, M + 14, 162, lw - 28);
-  float y = 286;
-  if (!view) { text(FS, 15, M + lw / 2 - 6, y, AR, C_MUTE, "Ends in"); clock_(M + lw / 2 + 2, y, AL, 18); } else text(FS, 15, M + lw / 2, y, AC, C_MUTE, "Final");
+  panel(rx, 78, rw, 370);
   char b[200];
-  int me = find_me(l);
-  if (view) snprintf(b, sizeof b, "%d %s.%s", n, n == 1 ? "diver" : "divers", "");
-  else if (!signed_in()) strcpy(b, "Sign in from The Arcade's Settings to put your daily dive on the board.");
+  if (view) {                                   // every earlier day, newest first; the one picked is on the right
+    float h = 346, max = np * 58 - h, w = lw - 24;
+    if (max < 0) max = 0;
+    if (max > 0) { ui_up_down(M + lw - 28, 108, true, dscroll > 0, &dscroll, 9); ui_up_down(M + lw - 28, 418, false, dscroll < max, &dscroll, 9); w -= 42; }
+    dscroll = dscroll > max ? max : dscroll < 0 ? 0 : dscroll;
+    gfx_clip(90, 90 + h);
+    for (int i = 0; i < np; i++) {
+      float y = 90 + i * 58 - dscroll, g = 0, x = M + 12;
+      if (y < 90 - 30 || y > 90 + h - 24) continue;
+      bool hit = ui_hot(x, y, w, 52, &g, NULL), on = view == i + 1;
+      if (on) soft(x - 1, y - 1, w + 2, 54, 11, C_KRILL);
+      soft(x, y, w, 52, 10, on ? 0x12324dff : lerpc(0xffffff12, 0xffffff30, g));
+      json_t *first = json_array_get(json_object_get(tops[i], "top"), 0);
+      int n = num(tops[i], "n");
+      text(FM, 17, x + 12, y + 17, AL, C_INK, day_label(past[i], true));
+      textf(FS, 13.5f, x + w - 10, y + 17, AR, C_MUTE, "#%d · %d %s", past[i], n, n == 1 ? "diver" : "divers");
+      medal(x + 20, y + 38, 7, 0);
+      text_fit(FM, 14, x + 34, y + 37, w - 120, AL, C_MUTE, str(first, "n")); text(FM, 14, x + w - 10, y + 37, AR, C_INK, metres(num(first, "s")));
+      if (hit) { sfx(S_CLICK); view = i + 1; scroll = 0; }
+    }
+    gfx_clip(0, GH);
+    int d = past[view - 1], k = d & 63;
+    json_t *l = full_day[k] == d ? json_object_get(full[k], "list") : NULL;
+    static int asked;
+    static u32 asked_at;
+    // a day's board can still change for a while after midnight, then it's final
+    bool final_ = net_now() > (d + 20763) * 864e5 + 25 * 60000;
+    if (!l ? asked != d || now_ms() - asked_at > 8000 : (!final_ || !full_final[k]) && now_ms() - asked_at > 30000) { asked = d; asked_at = now_ms(); full_final[k] = final_; ask_board(d); }
+    int me = find_me(l), n = l ? (int)json_array_size(l) : num(tops[view - 1], "n");
+    text(FM, 18, rx + 16, 100, AL, C_INK, day_label(d, true));
+    if (me >= 0) sprintf(b, "You were #%d of %d", me + 1, n); else sprintf(b, "Dive #%d · %d %s", d, n, n == 1 ? "diver" : "divers");
+    text(FS, 14, rx + rw - 16, 100, AR, me >= 0 ? C_GOLD : C_MUTE, b);
+    podium(l ? l : json_object_get(tops[view - 1], "top"), rx + 12, 128, rw - 24);
+    if (l) rows(l, rx + 12, 228, rw - 24, 210); else text(FS, 16, rx + rw / 2, 320, AC, C_MUTE, "Loading every diver…");
+    if (back()) { view = 0; scr = HOME; }
+    return;
+  }
+  json_t *l = today_list();
+  int n = json_array_size(l), me = find_me(l);
+  text(FM, 21, M + lw / 2, 101, AC, C_INK, "Today");
+  textf(FS, 14, M + lw / 2, 123, AC, C_MUTE, "Dive #%d · %s", today, day_label(today, false));
+  podium(l, M + 14, 162, lw - 28);
+  text(FS, 15, M + lw / 2 - 6, 286, AR, C_MUTE, "Ends in"); clock_(M + lw / 2 + 2, 286, AL, 18);
+  if (!signed_in()) strcpy(b, "Sign in from The Arcade's Settings to put your daily dive on the board.");
   else if (me >= 0) snprintf(b, sizeof b, "You're #%d today with %s. %d %s so far.", me + 1, metres(num(json_array_get(l, me), "s")), n, n == 1 ? "diver" : "divers");
   else if (dived_today()) strcpy(b, "Your dive is on its way to the board.");
   else strcpy(b, "Finish today's dive to get on the board. Practice dives don't count.");
-  text_wrap_mid(FS, 16, M + lw / 2, y + 30, lw - 30, 21, 4, C_MUTE, b);
+  text_wrap_mid(FS, 16, M + lw / 2, 316, lw - 30, 21, 4, C_MUTE, b);
   text_wrap_mid(FS, 14, M + lw / 2, 414, lw - 30, 18, 2, 0x9cc3d8a0, "Each day ends at midnight UTC.");
-  panel(rx, 78, rw, 370);
-  if (l && n) rows(l, rx + 12, 90, rw - 24, 346);
+  if (n) rows(l, rx + 12, 90, rw - 24, 346);
   else text_wrap_mid(FS, 17, rx + rw / 2, 250, rw - 50, 23, 4, C_MUTE, online < 0 ? why_offline() : l ? "No divers on the board yet today. Be the first!" : "Loading the divers…");
   if (back()) { scr = HOME; }
 }
@@ -749,7 +799,7 @@ static void results(void) {
     if (me >= 0 && me < 3) medal(cx, y + 20, 14, me);
     text_wrap_mid(FM, 16, cx, y + (me >= 0 && me < 3 ? 52 : 12), lw - 30, 20, 3, C_GOLD, b);
     if (btn(M + 16, 316, lw - 32, 38, R.xmas ? "Christmas dive again" : "Practice dive", true, true)) { start_dive(false, NULL, R.xmas); return; }
-    if (btn(M + 16, 364, lw - 32, 36, "Leaderboard", false, true)) { scr = R.xmas ? XBOARD : BOARD; view = 0; scroll = 0; if (!R.xmas) send_score(); else net_ask("GET", "/acct/top?g=krill-dive-xmas", false, NULL, got_xtop, 0); return; }
+    if (btn(M + 16, 364, lw - 32, 36, "Leaderboard", false, true)) { if (!R.xmas) open_board(); else { scr = XBOARD; scroll = 0; net_ask("GET", "/acct/top?g=krill-dive-xmas", false, NULL, got_xtop, 0); } return; }
   }
   panel(rx, 24, rw, 388);
   for (int i = 0; i < R.n; i++) {
@@ -790,6 +840,8 @@ static void home(void) {
   panel(rx, 24, w, 430);
   float x = rx + 16, bw = w - 32, y = 44;
   text(FM, 20, x, y, AL, C_INK, "Today's dive");
+  static bool told;
+  if (!told && live_newer("krill-dive")) { told = true; toast("The website's Krill Dive has changed. Look for an app update in Settings."); }
   textf(FS, 14, x + bw, y, AR, C_MUTE, "#%d · %s", day_now(), day_label(day_now(), false));
   y += 20;
   if (done || else_) {
@@ -803,7 +855,10 @@ static void home(void) {
   y += 54;
   if (btn(x, y, bw, 36, "Practice dive", false, true)) { start_dive(false, NULL, false); return; }
   y += 43;
-  if (btn(x, y, bw, 36, "Versus lobby", false, true)) { scr = LOBBY; }
+  if (pads_here() > 1) {                             // a second remote: dive against each other right here
+    if (btn(x, y, bw / 2 - 4, 36, "Versus online", false, true)) scr = LOBBY;
+    if (btn(x + bw / 2 + 4, y, bw / 2 - 4, 36, "On this Wii", false, true)) { memset(&pt, 0, sizeof pt); scr = PARTY_LOBBY; return; }
+  } else if (btn(x, y, bw, 36, "Versus lobby", false, true)) scr = LOBBY;
   y += 43;
   if (xm) {
     if (btn(x, y, bw - 110, 36, "Christmas Challenge", false, true)) { start_dive(false, NULL, true); return; }
@@ -821,7 +876,7 @@ static void home(void) {
     if (i < 3) medal(x + 22, y + 46 + i * 25, 8, i); else textf(FM, 14, x + 22, y + 44 + i * 25, AC, C_MUTE, "%d", i + 1);
     text_fit(FM, 15, x + 38, y + 44 + i * 25, bw - 120, AL, C_INK, str(e, "n")); text(FM, 15, x + bw - 10, y + 44 + i * 25, AR, C_INK, metres(num(e, "s")));
   } else text_wrap(FS, 14, x + 12, y + 42, bw - 24, 18, 3, C_MUTE, online < 0 ? why_offline() : l ? "Nobody on the board yet today. Be the first!" : online ? "Press to see everyone." : "Connecting…");
-  if (open) { sfx(S_CLICK); scr = BOARD; view = 0; scroll = 0; if (online < 0) connect_(); else send_score(); }
+  if (open) { sfx(S_CLICK); open_board(); }
   if (btn(x, 414, bw / 2 - 4, 30, "How to play", false, true)) scr = HOW;
   if (btn(x + bw / 2 + 4, 414, bw / 2 - 4, 30, "Exit", false, true) || any.down & (B_B | B_HOME)) { vs_leave(); chan_close(vs.list); vs.list = NULL; scene_go(shop_home); }
 }
@@ -905,6 +960,248 @@ static void lobby(void) {
   if (back()) scr = HOME;
 }
 
+// ---------- two to four divers on this Wii, a remote each ----------
+// Only here: each remote has its own part of the screen with its own keys. Everyone gets the same seven prompts at the
+// same time. An answer can only be used once in a round, so watching someone else type doesn't help.
+static const Col WHO[4] = {0x34beedff, 0xff6f8aff, 0x63d471ff, 0xffc642ff};
+static int pads_here(void) { int n = 0; for (int i = 0; i < 4; i++) n += pads[i].on; return n; }
+static void badge(float x, float y, float r, int i) { circle(x, y, r, WHO[i]); textf(FM, r * 1.35f, x, y, AC, 0x061423ff, "%d", i + 1); }
+static void party_next(void) {
+  if (++pt.i >= KD_ROUNDS) {                           // deepest first
+    pt.n = 0;
+    for (int i = 0; i < 4; i++) if (pt.p[i].in) { int k = pt.n++; while (k && pt.p[pt.order[k - 1]].score < pt.p[i].score) { pt.order[k] = pt.order[k - 1]; k--; } pt.order[k] = i; }
+    scr = PARTY_END; sea.depth = pt.p[pt.order[0]].score * 10;
+    sfx(S_WIN);
+    return;
+  }
+  pt.phase = 0; pt.t0 = now_ms(); pt.last_sec = 0;
+  for (int i = 0; i < 4; i++) { Mate *m = &pt.p[i]; m->locked = m->picked = false; m->typed[0] = 0; m->note_t = 0; m->a[pt.i] = -1; m->pts[pt.i] = 0; m->r = 1; m->c = 4; }
+#ifdef TRACE
+  SYS_Report("KRILL party %d of 7: %d, scores %d %d %d %d\n", pt.i + 1, pt.ids[pt.i], pt.p[0].score, pt.p[1].score, pt.p[2].score, pt.p[3].score);
+#endif
+}
+static void party_start(void) {
+  for (int i = 0; i < 4; i++) { bool in = pt.p[i].in; memset(&pt.p[i], 0, sizeof pt.p[i]); pt.p[i].in = in; }
+  kd_pick_random(pt.ids, rnd, false);
+  pt.i = -1; pt.stop = false;
+  sea.depth = sea.shown = 0;
+  scr = PARTY;
+  sfx(S_FOUND);
+  party_next();
+}
+static void say(Mate *m, const char *s) { snprintf(m->note, sizeof m->note, "%s", s); m->note_t = 110; }
+static void party_submit(int who) {
+  Mate *m = &pt.p[who];
+  int n = strlen(m->typed), pts = 0;
+  while (n && m->typed[n - 1] == ' ') m->typed[--n] = 0;
+  if (!n) return;
+  int a = kd_match(pt.ids[pt.i], m->typed, m->name[pt.i], sizeof m->name[0], &pts);
+  for (int i = 0; i < 4 && a >= 0; i++) if (i != who && pt.p[i].in && pt.p[i].locked && pt.p[i].a[pt.i] == a) { char b[40]; sprintf(b, "Player %d has that one!", i + 1); say(m, b); a = -2; }
+  if (a < 0) {
+    if (a == -1) say(m, "Not on the list. Try another!");
+    m->picked = true; m->shake = 20;
+    pack_sfx("wrong", 200); rumble(who, 10);
+    return;
+  }
+  m->a[pt.i] = a; m->pts[pt.i] = pts; m->locked = true; m->note_t = 0;
+  sfx(S_FOUND); rumble(who, 5);
+}
+static void party_key(Mate *m, char c) { int n = strlen(m->typed); if (m->picked) { m->picked = false; n = 0; } if (n < 32 && !(c == ' ' && !n)) { m->typed[n] = c; m->typed[n + 1] = 0; } }
+static void party_keys(int who, float x, float y, float w, float h) {
+  static const char *const rows[4] = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-.&"};
+  Mate *m = &pt.p[who];
+  static Pad still;                                    // while it asks whether to stop, nobody types
+  Pad *p = pt.stop ? &still : &pads[who];
+  float kw = w / 10, kh = h / 5, px = kh > 30 ? 20 : 16;
+  u32 d = p->repeat;
+  bool over = false;
+  if (p->ptr && p->x >= x && p->x < x + w && p->y >= y && p->y < y + h) { m->c = (int)((p->x - x) / kw); m->r = (int)((p->y - y) / kh); over = true; }       // pointing at a key
+  else if (!p->ir && d & (B_UP | B_DOWN | B_LEFT | B_RIGHT)) {                     // or moving to it with the + Control Pad
+    int step = m->r == 4 ? (m->c < 3 ? 3 - m->c : m->c < 7 ? 7 - m->c : 1) : 1, back = m->r == 4 ? (m->c < 3 ? 1 : m->c < 7 ? m->c - 1 : m->c - 4) : 1;
+    if (d & B_RIGHT) m->c = m->c + step > 9 ? (m->r == 4 ? 9 : 0) : m->c + step;
+    if (d & B_LEFT) m->c = m->c - back < 0 ? (m->r == 4 ? 0 : 9) : m->c - back;
+    if (d & B_DOWN && m->r < 4) m->r++;
+    if (d & B_UP && m->r) m->r--;
+  }
+  if (!p->ir) over = true;
+  if (m->over != over || !over) m->over = over;
+  int group = m->c < 3 ? 0 : m->c < 7 ? 1 : 2;
+  for (int r = 0; r < 4; r++) for (int c = 0; c < 10; c++) {
+    bool on = over && m->r == r && m->c == c;
+    char s[2] = {rows[r][c], 0};
+    soft(x + c * kw + 1.5f, y + r * kh + 1.5f, kw - 3, kh - 3, 6, on ? WHO[who] : 0x0b2a44e8);
+    text(FM, px, x + c * kw + kw / 2, y + r * kh + kh / 2, AC, on ? 0x061423ff : C_INK, s);
+  }
+  static const struct { const char *s; int c, n; } wide[3] = {{"Delete", 0, 3}, {"Space", 3, 4}, {"Dive", 7, 3}};
+  for (int i = 0; i < 3; i++) {
+    bool on = over && m->r == 4 && group == i;
+    soft(x + wide[i].c * kw + 1.5f, y + 4 * kh + 1.5f, wide[i].n * kw - 3, kh - 3, 6, on ? WHO[who] : i == 2 && *m->typed ? C_KRILL : 0x0e2c45f0);
+    text(FM, px - 2, x + (wide[i].c + wide[i].n / 2.0f) * kw, y + 4.5f * kh, AC, on || (i == 2 && *m->typed) ? 0x061423ff : C_INK, wide[i].s);
+  }
+  bool hit = over && p->down & (B_A | (p->ir ? 0 : B_2));
+  if (hit && m->r < 4) { party_key(m, rows[m->r][m->c]); sfx(S_TICK); }
+  if (p->down & B_B || (hit && m->r == 4 && group == 0)) { int n = strlen(m->typed); if (m->picked) m->typed[0] = 0; else if (n) m->typed[n - 1] = 0; m->picked = false; sfx(S_TICK); }
+  if (p->down & B_MINUS || (hit && m->r == 4 && group == 1)) party_key(m, ' ');
+  if (p->down & B_PLUS || (hit && m->r == 4 && group == 2)) party_submit(who);
+}
+static void party_cell(int who, float x, float y, float w, float h, bool big) {
+  Mate *m = &pt.p[who];
+  float hy = big ? 20 : 14, fy = big ? 38 : 27, fh = big ? 38 : 25, ky = fy + fh + (big ? 10 : 5), in = big ? 12 : 8;
+  soft(x - 2, y - 2, w + 4, h + 4, 13, alpha(WHO[who], m->locked && pt.phase == 1 ? 1 : .6f));
+  soft(x, y, w, h, 12, 0x061a30f4);
+  badge(x + in + (big ? 11 : 9), y + hy, big ? 11 : 9, who);
+  textf(FM, big ? 17 : 14, x + in + (big ? 30 : 24), y + hy, AL, pads[who].on ? C_INK : C_MUTE, pads[who].on ? "Player %d" : "Player %d is disconnected", who + 1);
+  text(FM, big ? 19 : 15, x + w - in, y + hy, AR, C_INK, metres(m->score));
+  float cx = x + w / 2, cy = y + (fy + h) / 2;
+  if (pt.phase == 2) {                          // how they did
+    int a = m->a[pt.i], pts = m->pts[pt.i], t = kd_tier(pts);
+    float k = (now_ms() - pt.shown) / 220.0f, u = big ? 1.25f : .92f;
+    if (k > 1) k = 1;
+    gfx_push(cx, cy, u * (.85f + .15f * k), k);
+    if (a < 0) { text(FM, 24, 0, -12, AC, C_INK, "No answer"); text(FS, 16, 0, 18, AC, C_MUTE, "No points for this one"); }
+    else {
+      float cw = text_w(FM, 13, TNAME[t]) + 20;
+      soft(-cw / 2, -62, cw, 26, 9, TIER[t]); text(FM, 13, 0, -49, AC, 0x061423ff, TNAME[t]);
+      text_fit(FM, 27, 0, -14, w / u - 24, AC, C_INK, m->name[pt.i]);
+      textf(FM, 25, 0, 22, AC, lerpc(TIER[t], WHITE, .35f), "+%d", pts);
+      textf(FS, 15, 0, 48, AC, C_MUTE, "+%s · %s", metres(pts), TWHAT[t]);
+    }
+    gfx_pop();
+    return;
+  }
+  if (m->locked) {
+    text(FM, big ? 26 : 20, cx, cy - 12, AC, lerpc(WHO[who], WHITE, .4f), "Locked in!");
+    text_fit(FS, big ? 18 : 15, cx, cy + (big ? 20 : 14), w - 24, AC, C_MUTE, m->name[pt.i]);
+    return;
+  }
+  float sh = m->shake ? sinf(m->shake * 1.1f) * 6 * m->shake / 20 : 0, px = big ? 20 : 16;
+  if (m->shake) m->shake--;
+  soft(x + in - 1.5f + sh, y + fy - 1.5f, w - 2 * in + 3, fh + 3, 9, pt.phase == 1 ? WHO[who] : C_LINE); soft(x + in + sh, y + fy, w - 2 * in, fh, 8, 0x03111fff);
+  if (pt.phase == 0) { text(FM, px, cx, y + fy + fh / 2, AC, C_MUTE, "Read the prompt…"); return; }
+  float tw = text_w(FM, px, m->typed);
+  if (m->note_t) { m->note_t--; text_fit(FS, px - 3, x + w - in - 8 + sh, y + fy + fh / 2, w - 2 * in - 30 - (tw < 90 ? tw : 90), AR, 0xffb3bbff, m->note); }
+  if (m->picked && *m->typed) rect(x + in + 8 + sh, y + fy + 4, tw + 4, fh - 8, 0x3fa9ff70);
+  if (*m->typed) text_fit(FM, px, x + in + 10 + sh, y + fy + fh / 2, w - 2 * in - 20, AL, WHITE, m->typed); else if (!m->note_t) text(FS, px - 2, x + in + 10, y + fy + fh / 2, AL, 0x9cc3d890, "Type your answer…");
+  if (gFrame / 25 & 1 && !m->picked) rect(x + in + 12 + tw + sh, y + fy + 5, 2, fh - 10, WHO[who]);
+  party_keys(who, x + in - 2, y + ky, w - 2 * in + 4, h - ky - (big ? 8 : 4));
+}
+static void party(void) {
+  u32 now = now_ms(), el = now - pt.t0;
+  ui_nav(false);
+  if (pt.stop) pt.t0 += 17, pt.shown += 17;            // the clock waits while it asks
+  int n = 0, left_to_go = 0, best = 0;
+  for (int i = 0; i < 4; i++) if (pt.p[i].in) { n++; left_to_go += !pt.p[i].locked && pads[i].on; if (pt.p[i].score > best) best = pt.p[i].score; }
+  if (pt.phase == 0 && el >= READ_MS) { pt.phase = 1; pt.t0 = now; el = 0; pack_sfx("go", 200); }
+  float left = pt.phase == 0 ? 1 : pt.phase == 1 ? 1 - (float)el / ANSWER_MS : 0;
+  if (pt.phase == 1) {
+    int s = (int)ceilf(left * 25);
+    if (left > 0 && s <= 5 && s != pt.last_sec) { pt.last_sec = s; pack_sfx("tick", 200); }
+    if (left <= 0 || !left_to_go) {                    // everyone's in, or the time's up: now they all see
+      int top = 0;
+      pt.phase = 2; pt.shown = now; best = 0;
+      for (int i = 0; i < 4; i++) if (pt.p[i].in) { pt.p[i].score += pt.p[i].pts[pt.i]; if (pt.p[i].pts[pt.i] > top) top = pt.p[i].pts[pt.i]; if (pt.p[i].score > best) best = pt.p[i].score; }
+      char s[8] = "tier0";
+      s[4] += kd_tier(top);
+      pack_sfx(top ? s : "timeup", 210);
+    }
+  }
+  sea.depth = best * 10;
+  if (pt.phase == 2 && now - pt.shown > 4200) { party_next(); if (scr != PARTY) return; left = 1; }
+  float w = gW - 2 * M, y = 18, h = 82;
+  panel(M, y, w, h);
+  textf(FM, 12, M + 18, y + 16, AL, C_MUTE, "PROMPT %d OF %d", pt.i + 1, KD_ROUNDS);
+  const char *q = kd_question(pt.ids[pt.i]);
+  float qs = text_lines(FM, 24, w - 96, q) > 1 ? 19 : 24;
+  text_wrap(FM, qs, M + 18, qs < 20 ? y + 37 : y + 48, w - 96, qs + 3, 2, C_INK, q);
+  arc(M + w - 42, y + 41, 27, 6, 1, 0xffffff20);
+  bool low = pt.phase == 1 && left <= .2f;
+  if (left > 0) arc(M + w - 42, y + 41, 27, 6, left, low ? 0xff5d6cff : 0x6fe3ffff);
+  textf(FM, 20, M + w - 42, y + 41, AC, low ? 0xff9aa4ff : C_INK, "%d", (int)ceilf(left * 25));
+  float cw = (w - 12) / 2, top = 110, ch = n > 2 ? 171 : 352;
+  int k = 0;
+  for (int i = 0; i < 4; i++) if (pt.p[i].in) { party_cell(i, M + (k & 1) * (cw + 12), top + (k >> 1) * (ch + 10), cw, ch, n < 3); k++; }
+  if (n == 3) {                                         // the spare corner: who's ahead
+    float x = M + cw + 12, yy = top + ch + 10;
+    soft(x, yy, cw, ch, 12, 0x061a30c0);
+    text(FM, 15, x + cw / 2, yy + 20, AC, C_MUTE, "Deepest so far");
+    int o[4], c = 0;
+    for (int i = 0; i < 4; i++) if (pt.p[i].in) { int j = c++; while (j && pt.p[o[j - 1]].score < pt.p[i].score) { o[j] = o[j - 1]; j--; } o[j] = i; }
+    for (int i = 0; i < c; i++) { float ry = yy + 54 + i * 40; badge(x + 30, ry, 12, o[i]); textf(FM, 17, x + 52, ry, AL, C_INK, "Player %d", o[i] + 1); text(FM, 18, x + cw - 18, ry, AR, C_INK, metres(pt.p[o[i]].score)); }
+  }
+  if (any.down & B_HOME) pt.stop = true;
+}
+static void party_lobby(void) {
+  head("On this Wii");
+  float w = gW - 2 * M, cw = (w - 36) / 4;
+  panel(M, 72, w, 74);
+  text_wrap_mid(FS, 15, gW / 2, 90, w - 30, 19, 3, C_INK, "Two to four divers, a Wii Remote each. Everyone gets the same seven prompts and types on their own part of the screen. Rare answers sink deeper, and nobody can use an answer someone else has taken.");
+  int n = 0, tap = 0;
+  for (int i = 0; i < 4; i++) {
+    float x = M + i * (cw + 12), y = 158;
+    Mate *m = &pt.p[i];
+    if (!pads[i].on) m->in = false;
+    soft(x - 2, y - 2, cw + 4, 194, 16, m->in ? WHO[i] : C_LINE); soft(x, y, cw, 190, 14, m->in ? 0x0e3350ff : 0x061a30e0);
+    gfx_push(0, 0, 1, pads[i].on ? 1 : .35f);
+    badge(x + cw / 2, y + 58, 30, i);
+    textf(FM, 18, x + cw / 2, y + 114, AC, C_INK, "Player %d", i + 1);
+    text_fit(FM, 15, x + cw / 2, y + 146, cw - 12, AC, m->in ? 0x8cf0a0ff : C_MUTE, !pads[i].on ? "No remote" : m->in ? "Ready!" : "Press A to join");
+    gfx_pop();
+    n += m->in;
+  }
+  ui_first();
+  bool go = btn(gW / 2 - 130, 382, 260, 46, n < 2 ? "Waiting for two divers…" : "Start the dive", true, n > 1);
+  if (back()) { scr = HOME; return; }
+  if (go || (n > 1 && any.down & B_PLUS)) { party_start(); return; }
+  for (int i = 0; i < 4; i++) if (pads[i].down & (B_A | B_2) && !(ui_over(gW / 2 - 130, 382, 260, 46) >> i & 1 && n > 1)) { pt.p[i].in ^= 1; tap++; }
+  if (tap) sfx(S_CLICK);
+}
+static void fit_cut(float px, float x, float y, float w, Col c, const char *s) {       // smaller if it has to be, then cut short
+  char b[76];
+  snprintf(b, sizeof b, "%s", s);
+  int n = strlen(b);
+  while (n > 3 && text_w(FM, px, b) > w / .8f) { do b[--n] = 0; while (n > 3 && ((b[n - 1] & 0xc0) == 0x80 || b[n - 1] == ' ')); if (text_w(FM, px, b) <= w / .8f - px) { strcpy(b + n, "…"); break; } }
+  text_fit(FM, px, x, y, w, AL, c, b);
+}
+static void party_end(void) {
+  float lw = (gW - 2 * M) * (pt.n > 2 ? .36f : .42f), rx = M + lw + 14, rw = gW - M - rx;
+  int win = pt.order[0];
+  bool tie = pt.p[pt.order[1]].score == pt.p[win].score;
+  char b[40];
+  panel(M, 24, lw, 430);
+  if (tie) strcpy(b, "It's a tie!"); else sprintf(b, "Player %d wins!", win + 1);
+  if (!tie) badge(M + lw / 2, 62, 22, win);
+  text_fit(FL, 34, M + lw / 2, tie ? 76 : 110, lw - 30, AC, C_INK, b);
+  for (int i = 0; i < pt.n; i++) {
+    int p = pt.order[i], place = i;
+    while (place && pt.p[pt.order[place - 1]].score == pt.p[p].score) place--;
+    float y = 142 + i * 46;
+    soft(M + 14, y, lw - 28, 40, 10, place ? 0xffffff10 : 0xffd23f30);
+    if (place < 3) medal(M + 32, y + 23, 9, place); else textf(FM, 16, M + 32, y + 20, AC, C_MUTE, "%d", place + 1);
+    badge(M + 56, y + 20, 9, p);
+    textf(FM, 15, M + 70, y + 20, AL, C_INK, "Player %d", p + 1); text(FM, 16, M + lw - 22, y + 20, AR, C_INK, metres(pt.p[p].score));
+  }
+  ui_first();
+  if (btn(M + 16, 346, lw - 32, 42, "Dive again", true, true) || any.down & B_PLUS) { scr = PARTY_LOBBY; return; }
+  if (btn(M + 16, 398, lw - 32, 38, "Home", false, true) || any.down & (B_B | B_HOME)) scr = HOME;
+  panel(rx, 24, rw, 430);
+  for (int i = 0; i < KD_ROUNDS; i++) {                // what everyone said
+    float y = 32 + i * 59.5f, cw = (rw - 24) / pt.n;
+    soft(rx + 8, y, rw - 16, 56, 10, 0xffffff0d);
+    char q[200];
+    snprintf(q, sizeof q, "%d. %s", i + 1, kd_question(pt.ids[i]));
+    text_fit(FS, 13.5f, rx + 16, y + 12, rw - 32, AL, C_MUTE, q);
+    for (int k = 0; k < pt.n; k++) {
+      int p = 0;
+      for (int j = 0, c = 0; j < 4; j++) if (pt.p[j].in && c++ == k) p = j;
+      float x = rx + 12 + k * cw;
+      bool no = pt.p[p].a[i] < 0;
+      badge(x + 9, y + 37, 7, p);
+      fit_cut(14, x + 20, y + 32, cw - 24, no ? C_MUTE : C_INK, no ? pt.n > 2 ? "—" : "No answer" : pt.p[p].name[i]);
+      textf(FM, 12, x + 20, y + 47, AL, no ? C_MUTE : lerpc(TIER[kd_tier(pt.p[p].pts[i])], WHITE, .25f), "+%d", pt.p[p].pts[i]);
+    }
+  }
+}
+
 void krill_scene(void) {
   static bool open;
   if (!pack_use(pack_krill_bin)) { rect(0, 0, gW, GH, 0x021526ff); ui_spinner(gW / 2, GH / 2, 26, C_KRILL); open = false; return; }
@@ -921,14 +1218,15 @@ void krill_scene(void) {
   static int day;
   if (day != day_now()) { if (day && online == 1) { ask_board(day_now()); net_ask("POST", "/kd/lb-days", false, json_object(), got_days, 0); } day = day_now(); }     // midnight
   vs_update();
+  ui_nav(true);
   sea.clear = scr == DIVE && run.phase == 2;
   sea.low = run.on && run.vs;
   sea.hidden = scr == RESULTS ? !R.vs : scr != HOME && scr != DIVE;      // it's drawn in the panel on the results
-  if (scr != HOME && scr != DIVE && scr != RESULTS) sea.depth = 500;      // and the titles are white, so not on the sky
+  if (scr != HOME && scr != DIVE && scr != RESULTS && scr != PARTY && scr != PARTY_END) sea.depth = 500;      // and the titles are white, so not on the sky
   ocean();
   if (run.on && scr != DIVE) scr = DIVE;
-  ui_block(quit_ask);
-  switch (scr) { case HOME: home(); break; case DIVE: dive(); break; case RESULTS: results(); break; case BOARD: board(); break; case LOBBY: lobby(); break; case HOW: how(); break; default: xboard(); }
+  ui_block(quit_ask || pt.stop);
+  switch (scr) { case HOME: home(); break; case DIVE: dive(); break; case RESULTS: results(); break; case BOARD: board(); break; case LOBBY: lobby(); break; case HOW: how(); break; case PARTY_LOBBY: party_lobby(); break; case PARTY: party(); break; case PARTY_END: party_end(); break; default: xboard(); }
   if (quit_ask) {
     if (!run.on) quit_ask = false;
     else {
@@ -936,6 +1234,11 @@ void krill_scene(void) {
       if (b == 0) quit_ask = false;
       if (b == 1) { quit_ask = false; if (!(any.down & B_B)) stop_dive(); }
     }
+  }
+  if (pt.stop) {
+    ui_nav(true);
+    int b = scr == PARTY ? ui_dialog("Stop diving?", "This dive will end for everyone.", "Keep diving", "Stop", NULL) : 0;
+    if (b >= 0) { pt.stop = false; if (b == 1 && !(any.down & B_B)) scr = HOME; }
   }
   if (toast_s[0]) {
     u32 a = gFrame - toast_at;

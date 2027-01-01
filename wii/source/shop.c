@@ -1,6 +1,7 @@
 // The channel itself: shelves of games, each game's own page, and the account and settings page.
 #include "shop.h"
 #include "online.h"
+#include "live.h"
 #include "account.h"
 #include "audio.h"
 #include "board.h"
@@ -193,16 +194,16 @@ static void game_scene(void) {
     y += ui_big(24) * text_wrap(FS, ui_big(18), x, y, w, ui_big(24), 30, INK, g->about);
     if (!g->play) { y += 12; y += 22 * text_wrap(FS, 16, x, y, w, 22, 4, INK2, "This one isn't on the Wii yet. You can play it on The Arcade's website."); }
   } else if (tab == 1) {
-    for (int i = 0; i < 6 && g->keys[i].key; i++) { text(FM, 18, x, y, AL, INK, g->keys[i].key); y += 27 * text_wrap(FS, 17, x + 92, y, w - 92, 22, 3, INK, g->keys[i].does); y += 6; }
-  } else for (int i = 0; i < g->nnews; i++) {
-    const News *u = &news[g->news + i];
+    for (int i = 0; i < 6 && g->keys[i].key; i++) { text_fit(FM, 18, x, y, 86, AL, INK, g->keys[i].key); y += 27 * text_wrap(FS, 17, x + 92, y, w - 92, 22, 3, INK, g->keys[i].does); y += 6; }
+  } else for (int i = 0, n = game_nnews(g); i < n; i++) {
+    const News now_ = game_news(g, i), *u = &now_;
     if (i) { rect(x, y - 8, w, 1, RULE); y += 12; }
     text(FS, 14, x, y, AL, INK2, u->date); y += 22;
     y += 23 * text_wrap(FM, 18, x, y, w, 23, 4, INK, u->title);
     y += 2;
     y += ui_big(21) * text_wrap(FS, ui_big(16), x, y, w, ui_big(21), 40, INK, u->text) + 12;
   }
-  if (!g->nnews && tab == 2) text(FS, 17, x, y, AL, INK2, "No updates yet.");
+  if (!game_nnews(g) && tab == 2) text(FS, 17, x, y, AL, INK2, "No updates yet.");
   gfx_clip(0, GH);
   max = y + pos - y1 + 6;
   if (max < 0) max = 0;
