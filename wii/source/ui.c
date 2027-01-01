@@ -10,8 +10,8 @@
 static struct { u32 id; float t; int seen; } hot[48];
 static u32 under[4], was_under[4];
 static struct { float x, y, w, h; } area[96];
-static int nareas;
-static bool nav = true, blocked;
+static int nareas, first;
+static bool nav = true, blocked, refocus, padded[4];      // padded: this hand was put where it is by the D-pad
 static float scrolled, left;
 static u32 modal;
 
@@ -20,12 +20,14 @@ bool ui_modal(void) { return modal == gFrame; }
 float ui_big(float px) { return save.big ? px * 1.25f : px; }
 void ui_scrolled(float dy) { scrolled = dy; }
 void ui_nav(bool on) { nav = on; }
+void ui_first(void) { if (!blocked) first = nareas; }
+void ui_refocus(void) { refocus = true; }
 void ui_block(bool on) { blocked = on; }
 
 void ui_begin(void) {
   memcpy(was_under, under, sizeof under);
   memset(under, 0, sizeof under);
-  nareas = 0; blocked = false; scrolled = left = 0;
+  nareas = 0; first = -1; blocked = false; scrolled = left = 0;
   for (int i = 0; i < 48; i++) if (hot[i].id && hot[i].seen < (int)gFrame - 2) hot[i].id = 0;
 }
 int ui_over(float x, float y, float w, float h) {
@@ -56,9 +58,12 @@ bool ui_hot(float x, float y, float w, float h, float *grow, bool *hover) {
   return click;
 }
 void ui_end(void) {
-  if (!nav) return;
+  if (!nav) { refocus = false; return; }
+  if (first >= nareas) first = -1;
   for (int i = 0; i < 4; i++) {
     Pad *p = &pads[i];
+    if (p->ir || (p->stick && p->ptr && (p->sx || p->sy) && !(p->held & (B_UP | B_DOWN | B_LEFT | B_RIGHT)))) padded[i] = false;
+    if (refocus && nareas && padded[i] && p->ptr) { int k = first < 0 ? 0 : first; input_warp(i, area[k].x + area[k].w / 2, area[k].y + area[k].h / 2); continue; }
     u32 d = p->repeat & (B_UP | B_DOWN | B_LEFT | B_RIGHT);
     if (!d || p->ir || !nareas) continue;
     float dx = d & B_RIGHT ? 1 : d & B_LEFT ? -1 : 0, dy = d & B_DOWN ? 1 : d & B_UP ? -1 : 0, best = 1e9f;
@@ -66,13 +71,14 @@ void ui_end(void) {
     for (int k = 0; k < nareas; k++) {
       float cx = area[k].x + area[k].w / 2 - p->x, cy = area[k].y + area[k].h / 2 - p->y;
       float along = cx * dx + cy * dy, side = fabsf(cx * dy) + fabsf(cy * dx);
-      if (!p->ptr) { along = 1; side = k; }               // the first press picks the first button
+      if (!p->ptr) { along = 1; side = k == first ? -1 : k; }               // the first press picks the button to start on
       else if (along < 6 || (p->x >= area[k].x && p->x < area[k].x + area[k].w && p->y >= area[k].y && p->y < area[k].y + area[k].h)) continue;
       float s = along + side * 2.2f;
       if (s < best) { best = s; to = k; }
     }
-    if (to >= 0) input_warp(i, area[to].x + area[to].w / 2, area[to].y + area[to].h / 2);
+    if (to >= 0) { padded[i] = true; input_warp(i, area[to].x + area[to].w / 2, area[to].y + area[to].h / 2); }
   }
+  if (nareas) refocus = false;
 }
 
 // ---------- drawing ----------
@@ -241,14 +247,17 @@ int ui_dialog(const char *title, const char *body, const char *b0, const char *b
   const char *b[3] = {b0, b1, b2};
   int n = b2 ? 3 : b1 ? 2 : b0 ? 1 : 0, hit = -1;
   float w = 470, h = n ? 250 : 180, x = (gW - w) / 2, y = (GH - h) / 2;
-  blocked = false; nareas = 0; modal = gFrame;
+  blocked = false; nareas = 0; first = -1;
+  if (modal + 1 < gFrame) refocus = true;
+  modal = gFrame;
   rect(0, 0, gW, GH, look(0x20282e80, 0x000000b0));
   ui_panel(x, y, w, h, 20);
   rect(x + 24, y + 58, w - 48, 2, RULE);
   text(FM, 25, gW / 2, y + 34, AC, INK, title);
   text_wrap(FS, 19, x + 34, y + 88, w - 68, 26, 3, INK, body);
   float bw = n == 3 ? 134 : 180, gap = 14, bx = gW / 2 - (n * bw + (n - 1) * gap) / 2;
-  for (int i = 0; i < n; i++) if (ui_button(bx + i * (bw + gap), y + h - 68, bw, 44, b[i], i == 0 ? BT_BLUE : BT_WHITE)) hit = i;
+  bool careful = b0 && (!strcmp(b0, "Delete") || !strcmp(b0, "Report") || !strcmp(b0, "Yes"));     // don't start on those
+  for (int i = 0; i < n; i++) { if (i == (careful ? n - 1 : 0)) ui_first(); if (ui_button(bx + i * (bw + gap), y + h - 68, bw, 44, b[i], i == 0 ? BT_BLUE : BT_WHITE)) hit = i; }
   if (hit < 0 && n && any.down & B_B) { hit = n - 1; sfx(S_BACK); }
   return hit;
 }

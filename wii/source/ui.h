@@ -23,6 +23,8 @@ typedef enum { BT_WHITE, BT_BLUE, BT_OFF } BtnStyle;
 
 void ui_begin(void);                          // before a frame's buttons
 void ui_end(void);                            // after them: moves the hand with the D-pad if nobody is pointing
+void ui_first(void);                          // the button drawn next is the one to start on, for hands moved with the D-pad
+void ui_refocus(void);                        // the screen has changed: those hands go to that button (or to the first one)
 void ui_nav(bool on);                         // off while a game uses the D-pad itself
 void ui_frame(float x);                        // what's drawn next starts this far from the left
 bool ui_modal(void);                          // a window or the keyboard is open

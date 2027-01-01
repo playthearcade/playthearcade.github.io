@@ -79,6 +79,7 @@ int desk_home(Tex *pics, bool behind, float *fx, float *fy, float *fw) {
   text_fit(FL, 54, x0 - 2, 114, gW - 2 * x0, AL, INK, g->title);
   text_wrap(FS, ui_big(17), x0, 160, gW > 700 ? 440 : 400, ui_big(24), save.big ? 2 : 3, 0xd6d6daff, g->about);
   ui_block(behind);
+  ui_first();
   if (ui_button(x0, 246, 128, 42, g->play ? "Play" : "Coming soon", g->play ? BT_BLUE : BT_OFF)) { music(false); scene_go(g->play); }
   if (ui_button(x0 + 140, 246, 128, 42, "More info", BT_WHITE)) open = sel;
   // all of them, in a row

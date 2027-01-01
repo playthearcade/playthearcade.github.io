@@ -41,6 +41,7 @@ static void layout(void) {
   bottom = y - 340;
 }
 
+static int last = -1;                          // the game whose page was open
 static void draw_shelf(int r, float y, bool hot) {
   int per = gW > 700 ? 5 : 4;
   float x0 = 32, x1 = gW - 32, cell = (x1 - x0 - 24) / per;
@@ -51,6 +52,7 @@ static void draw_shelf(int r, float y, bool hot) {
     int g = row[r].first + i;
     float x = x0 + 12 + cell * i + (cell - TW) / 2, glow = 0, ty = y - 4;
     bool c = false;
+    if (hot && g == last) ui_first();
     if (hot) c = ui_hot(x - 4, y - 8, TW + 8, TH + 8 + BOARD, &glow, NULL);
     vgrad(x - 2, y + TH - 7, TW + 10, 7, 0x40505c00, 0x40505c38);             // its shadow on the board
     float k = 1 + .06f * glow;
@@ -166,6 +168,7 @@ static void game_scene(void) {
   if (chosen >= 0 && chosen != shown) { shown = chosen; tab = 0; pos = max = 0; }
   else if (chosen >= 0) { tab = 0; pos = max = 0; }
   chosen = -1;
+  last = shown;
   const GameInfo *g = &games[shown];
   ui_background();
   float cw = gW > 700 ? 330 : 236, ch = cw * 9 / 16, cx = 44, cy = 92;
@@ -216,6 +219,7 @@ static void game_scene(void) {
 
   ui_footer();
   if (ui_button(gW / 2 - 254, 414, 236, 48, "Back", BT_WHITE) || any.down & B_B) { sfx(S_BACK); scene_go(shop_home); }
+  if (g->play) ui_first();
   if (ui_button(gW / 2 + 18, 414, 236, 48, g->play ? "Play" : "Coming soon", !g->play ? BT_OFF : gDesk ? BT_BLUE : BT_WHITE)) { music(false); scene_go(g->play); }
 }
 

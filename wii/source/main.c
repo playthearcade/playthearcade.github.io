@@ -40,7 +40,7 @@ int main(void) {
     if (menu) { gfx_pop(); gW = full; ui_frame(0); menu_draw(now, menu); }
     ui_end();
     fade += save.still ? (next ? 1 : -1) : next ? .12f : -.1f;
-    if (fade > 1) { fade = 1; if (next) { if (now == chat_scene && next != chat_scene) chat_leave(); now = next; next = NULL; } }
+    if (fade > 1) { fade = 1; if (next) { if (now == chat_scene && next != chat_scene) chat_leave(); now = next; next = NULL; ui_refocus(); } }
     if (fade < 0) fade = 0;
     if (fade > 0) rect(0, 0, gW, GH, alpha(look(WHITE, DARK), fade));
     input_draw_hands();

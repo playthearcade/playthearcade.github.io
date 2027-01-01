@@ -404,6 +404,14 @@ static void table_open(void) {
 static void deal(bool fresh) {                       // fresh: a whole new game with the same people
   table_open();
   if (fresh) uno_new(&U, U.mode); else uno_deal(&U);
+#ifdef UNO_RIG                                       // a test build: short rounds, with a Wild +4 in every bot's hand
+  U.target = 40;
+  for (int i = 0; i < U.np; i++) {
+    UPlayer *p = &U.p[i];
+    while (p->n > 2) { U.draw[U.ndraw] = U.draw[0]; U.draw[0] = p->hand[--p->n]; U.ndraw++; }
+    for (int k = 0; p->bot && k < U.ndraw; k++) if (uno_face(&U, U.draw[k])->k == K_WILDDRAW) { u8 c = U.draw[k]; U.draw[k] = p->hand[0]; p->hand[0] = c; break; }
+  }
+#endif
   if (A.online) send_state(fresh ? "start" : "state");
   changed();
   if (fresh) big(false);
@@ -550,7 +558,7 @@ static void net_frame(void) {
     json_decref(m);
   }
   if (!A.ch || !A.tracked) return;
-  if (!A.host && !A.seen && t - A.joined > 2500) { leave(); scr = ONLINE; toast("No room with that code."); return; }
+  if (!A.host && !A.seen && t - A.joined > 5000) { leave(); scr = ONLINE; toast("No room with that code."); return; }
   if (!A.host && A.seen && A.host_gone && t - A.host_gone > 5000) { leave(); toast("The host left the room."); return; }
   for (int i = 0; A.host && A.on && i < U.np; i++) if (A.gone[i] && t - A.gone[i] > 6000 && !U.p[i].bot) {     // the website's game would wait for ever
     char b[96];
@@ -579,6 +587,7 @@ static void my_hand(int m, bool mine, const u8 *legal, int nl) {
   per = (n + rows - 1) / rows;
   float ch = cw * 1.5f, rise = ch * .46f, top = 462 - ch - (rows - 1) * rise;
   hand_y += (top - hand_y) * .25f;
+  bool start = false, ready = false;                 // D-pad: a turn starts on a card that can be played, unless the hand is on one already
   for (int r = 0; r < rows; r++) {
     int a = r * per, k = n - a < per ? n - a : per, over = -1;
     if (k <= 0) break;
@@ -590,12 +599,13 @@ static void my_hand(int m, bool mine, const u8 *legal, int nl) {
       bool hov = false;
       float x = x0 + j * step, g = 0;
       if (!pass) {
+        if (mine && can[i] && !start) { ui_first(); start = true; }
         if (ui_hot(x, y, j < k - 1 ? step : cw, r < rows - 1 ? rise : ch, &g, &hov) && !ov) {
           if (mine && can[i]) {
             if (uno_wild(uno_face(&U, c))) { ov = OV_COLOUR; strcpy(A.pick, U.card[c].id); sfx(S_CLICK); } else act(ACT_PLAY, U.card[c].id, 0, 0);
           } else sfx(S_TICK);
         }
-        if (hov) { over = j; continue; }
+        if (hov) { over = j; ready |= can[i]; continue; }
       } else { if (j != over) continue; ui_hot(x, y, 0, 0, NULL, NULL); g = 1; }
       if (!strcmp(U.card[c].id, hide)) continue;
       bool ok = mine && can[i];
@@ -605,6 +615,9 @@ static void my_hand(int m, bool mine, const u8 *legal, int nl) {
       card_draw(uno_face(&U, c), U.side, x + cw / 2, y + ch / 2 - (g > .5f ? ok ? 16 : 8 : 0), cw, 0, ok ? 0 : g > .5f ? .4f : 1);
     }
   }
+  static bool was_mine;
+  if (mine && !was_mine && !ready) ui_refocus();
+  was_mine = mine;
 }
 static void seats(int m) {
   int opp = U.np - 1 + (m < 0), slot = 0;
@@ -686,7 +699,7 @@ static void overlay(int m) {
     text(FM, 13, gW / 2, y + 26, AC, GOLD, "WILD DRAW FOUR");
     snprintf(b, sizeof b, "%s played +4", U.p[U.chal.by].name); text_fit(FM, 23, gW / 2, y + 54, w - 30, AC, 0xffffffff, b);
     sprintf(b, "Think it was a bluff? Challenge it. If they had a matching colour, they draw %d. If not, you draw %d.", U.chal.amount, U.chal.amount + 2);
-    text_wrap_mid(FS, 17, gW / 2, y + 86, w - 50, 22, 4, SOFT, b);
+    text_wrap_mid(FS, 16, gW / 2, y + 88, w - 36, 22, 4, SOFT, b);
     if (btn(x + 24, y + 162, w - 48, 40, "Challenge!", R_BTN, true)) { ov = OV_NONE; act(ACT_CHALLENGE, NULL, 0, 0); }
     sprintf(b, "Take the +%d", U.chal.amount);
     if (btn(x + 24, y + 212, w - 48, 40, b, B_BTN, true)) { ov = OV_NONE; act(ACT_DECLINE, NULL, 0, 0); }
@@ -801,6 +814,7 @@ static void table(void) {
     if (mine && !nl) {
       sprintf(b, U.pend > 0 ? "Take +%d" : "Draw a card", U.pend);
       float u = 0, w = text_w(FM, 16, b) + 44, x = cx - off - w / 2;
+      ui_first();
       draw |= (ui_hot(x, 238, w, 36, &u, NULL) || any.down & B_B) && !ov;
       soft(x, 242, w, 36, 18, 0x00000070); soft(x, 238, w, 36, 18, lerpc(0xffffffff, 0xffe9a8ff, u)); text(FM, 16, cx - off, 256, AC, 0x1a1a1aff, b);
     }
@@ -864,10 +878,12 @@ static void mode_pick(float x, float y, float w) {
   for (int i = 0; i < 3; i++) {
     float g = 0, yy = y + i * 92;
     bool on = A.mode == i;
+    if (on) ui_first();
     if (ui_hot(x, yy, w, 84, &g, NULL) && !on) { A.mode = i; if (A.bots + 1 > uno_modes[i].max) A.bots = uno_modes[i].max - 1; if (A.n > uno_modes[i].max) A.n = uno_modes[i].max; sfx(S_CLICK); if (A.online) lobby_say(); }
     soft(x, yy, w, 84, 13, on ? GOLD : lerpc(0xffffff30, 0xffffffa0, g)); soft(x + 2, yy + 2, w - 4, 80, 11, on ? 0x3c2305ff : 0x2a1111ff);
     mark(i, x + 26, yy + 24, 26); text(FM, 17, x + 46, yy + 23, AL, 0xffffffff, uno_modes[i].name);
-    text_wrap(FS, 14, x + 14, yy + 48, w - 28, 18, 2, 0xffffffa8, uno_modes[i].about);
+    if (text_wrap(FS, 14, x + 14, -200, w - 28, 18, 3, 0, uno_modes[i].about) < 3) text_wrap(FS, 14, x + 14, yy + 48, w - 28, 18, 2, 0xffffffa8, uno_modes[i].about);
+    else text_wrap(FS, 13, x + 14, yy + 43, w - 28, 15, 3, 0xffffffa8, uno_modes[i].about);
   }
 }
 static void solo(void) {
@@ -964,6 +980,9 @@ void uno_scene(void) {
     scr = MENU; ov = OV_NONE; big_at = 0; msg[0][0] = msg[1][0] = msg[2][0] = 0;
   }
   net_frame();
+  static int was_scr, was_ov;
+  if (scr != was_scr || ov != was_ov) ui_refocus();
+  was_scr = scr; was_ov = ov;
   table_bg();
   switch (scr) { case MENU: menu(); break; case SOLO: solo(); break; case ONLINE: online(); break; case LOBBY: lobby(); break; case RULES: rules_(); break; default: table(); }
   u32 t = now_ms();
