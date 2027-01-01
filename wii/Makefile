@@ -38,6 +38,7 @@ $(B)/stub.o: source/stub.S
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(MACHDEP) -c $< -o $@
 $(B)/%.o: source/%.c $(wildcard source/*.h) | $(B)/gen/assets.s
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(CFLAGS) -c $< -o $@
+$(B)/update.o $(B)/the-arcade.wad: Makefile             # they carry the version
 $(B)/tls/%.o: $(MBEDTLS)/library/%.c source/mbedtls_config.h
 	@mkdir -p $(B)/tls
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(CFLAGS) -w -c $< -o $@

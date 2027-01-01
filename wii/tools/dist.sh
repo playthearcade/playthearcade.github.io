@@ -3,6 +3,9 @@
 # version.json, which tells Wiis there's something newer. They see it once release/ is on the main branch.
 set -e
 B=$1; V=$3; D=$B/dist/apps/the-arcade
+for f in boot.dol channel.dol; do
+  grep -aqF "newest version ($V)" "$B/$f" || { echo "$B/$f isn't version $V: set VERSION in the Makefile and build again"; exit 1; }
+done
 rm -rf "$B/dist"; mkdir -p "$D"
 cp "$B/boot.dol" "$D/"
 cat > "$D/meta.xml" <<X

@@ -3,12 +3,12 @@
  "notes": "Social with friends and messages, the Wii pointer, settings, a desktop look, update checks and a new channel banner.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 7390656,
-  "sha256": "77392491294fb0f3077482024b5ff0e0dea6228b33db9b089582653b3f98acbf"
+  "size": 7390464,
+  "sha256": "756c65c13709babd9ac6e2919682a61816f7e96ec6758d6d4c917e1ad83d3747"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 6450656,
-  "sha256": "7d3f6491d4cdb5df08863c2b8eb1dfa32c3e08c818e526d9996657fd3e8605b9"
+  "size": 6450496,
+  "sha256": "dbf03dde1f5069ba82a9636551f5c122b794e7895b4f9ce1cae2ef26596be4b4"
  }
 }
