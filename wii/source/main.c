@@ -45,6 +45,7 @@ int main(void) {
   save_write();
   music(false);
   for (int i = 0; i < 20; i++) { gfx_begin(0x000000ff); gfx_end(); audio_update(); }
+  save_finish();
   if (gPowerOff) SYS_ResetSystem(SYS_POWEROFF, 0, 0);
   if (gIsChannel) SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
   exit(0);

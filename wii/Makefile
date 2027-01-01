@@ -1,22 +1,33 @@
 # Builds The Arcade for the Wii. Needs devkitPPC with libogc, libfat and the jansson portlib; Python 3 with numpy, pillow and fonttools;
-# and the source of Mbed TLS 2.28 (MBEDTLS=path).
+# pycryptodome and libWiiPy; and the source of Mbed TLS 2.28 (MBEDTLS=path).
 include $(DEVKITPPC)/wii_rules
 MBEDTLS ?= mbedtls
 PYTHON  ?= python3
 B       ?= build
 DEFS    ?=
+VERSION ?= 1
 CFLAGS  := -O2 -g -Wall -Wno-format-truncation -ffunction-sections -fdata-sections $(MACHDEP) -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include -I$(PORTLIBS_PATH)/wii/include \
            -I$(MBEDTLS)/include -Isource -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' $(DEFS)
-LDFLAGS := -g $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$(B)/the-arcade.map
+LDFLAGS := -g $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$@.map
 LIBS    := -L$(PORTLIBS_PATH)/ppc/lib -L$(PORTLIBS_PATH)/wii/lib -L$(LIBOGC_LIB) -ljansson -lfat -lwiiuse -lbte -lasnd -logc -lm
 SRC     := $(wildcard source/*.c)
-OBJ     := $(SRC:source/%.c=$(B)/%.o) $(patsubst $(MBEDTLS)/library/%.c,$(B)/tls/%.o,$(wildcard $(MBEDTLS)/library/*.c)) $(B)/gen/assets.o $(B)/stub.o
+OBJ     := $(SRC:source/%.c=$(B)/%.o) $(patsubst $(MBEDTLS)/library/%.c,$(B)/tls/%.o,$(wildcard $(MBEDTLS)/library/*.c)) $(B)/gen/assets.o
 
-all: $(B)/boot.dol
-$(B)/boot.dol: $(B)/the-arcade.elf
+LINK     = $(DEVKITPPC)/bin/powerpc-eabi-gcc $^ $(LDFLAGS) $(LIBS) -o $@
+
+all: $(B)/boot.dol $(B)/the-arcade.wad
+# boot.dol is for the Homebrew Channel. The channel's own copy also carries the code the Wii starts it with, which the
+# Homebrew Channel won't load.
+$(B)/%.dol: $(B)/%.elf
 	elf2dol $< $@
-$(B)/the-arcade.elf: $(OBJ)
-	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(OBJ) $(LDFLAGS) $(LIBS) -o $@
+$(B)/boot.elf: $(OBJ)
+	$(LINK)
+$(B)/channel.elf: $(OBJ) $(B)/stub.o
+	$(LINK)
+$(B)/banner.app: tools/banner.py
+	$(PYTHON) tools/banner.py assets $@ $(B)/preview
+$(B)/the-arcade.wad: $(B)/channel.dol $(B)/banner.app tools/mkwad.py
+	$(PYTHON) tools/mkwad.py assets/channel/certs.bin $(B)/banner.app $(B)/channel.dol $@ $(VERSION)
 $(B)/gen/assets.s: tools/assets.py $(wildcard assets/*/* assets/*.pem)
 	@mkdir -p $(B)/gen
 	$(PYTHON) tools/assets.py assets $(B)/gen

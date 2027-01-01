@@ -22,5 +22,6 @@ extern Save save;
 extern bool gIsChannel;   // started from the Wii Menu, not the Homebrew Channel
 
 void save_load(void);
-void save_write(void);
+void save_write(void);     // in the background
+void save_finish(void);    // wait for that, before leaving
 static inline bool signed_in(void) { return save.token[0] != 0; }

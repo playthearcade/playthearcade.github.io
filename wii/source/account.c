@@ -132,9 +132,9 @@ static void report_job(void *a) {
   else if (!json_is_true(json_object_get(j, "pending")) && !json_number_value(json_object_get(j, "pending"))) { keep(j); show(before); }
   else {
     bool ok = false;
-    snprintf(elo.line, sizeof elo.line, "Waiting for %s's game to agree…", p->opp);
+    snprintf(elo.line, sizeof elo.line, "Checking the result…");
     for (int i = 0; i < 4 && !ok; i++) { usleep((i == 0 ? 2500 : i == 1 ? 2500 : i == 2 ? 5000 : 10000) * 1000); ok = fetch_now() && elo.n > n0; }
-    if (ok) show(before); else snprintf(elo.line, sizeof elo.line, "Not rated: their game didn't confirm the result");
+    if (ok) show(before); else snprintf(elo.line, sizeof elo.line, "Not rated: the result wasn't confirmed");
   }
   json_decref(j);
   free(p);

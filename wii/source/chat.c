@@ -21,7 +21,7 @@ static int refused;
 
 static const char *str(json_t *o, const char *k) { const char *s = json_string_value(json_object_get(o, k)); return s ? s : ""; }
 
-// what the Wii's font has; anything else (an emoji, another alphabet) becomes a small square
+// what the Wii's font has: emoji and other alphabets are left out
 static char *readable(const char *s) {
   char *o = malloc(strlen(s) * 3 + 1), *w = o;
   while (*s) {
@@ -33,10 +33,11 @@ static char *readable(const char *s) {
     bool have = false;
     for (unsigned j = 0; j < sizeof ok / sizeof *ok; j++) if (i == (int)strlen(ok[j]) && !memcmp(s, ok[j], i)) have = true;
     if (have) { memcpy(w, s, i); w += i; }
-    else if (c >= 0xf0 || (k == 3 && c != 0xe2 && c != 0xef)) { memcpy(w, "□", 3); w += 3; }
     s += i;
+    if (!have && w > o && w[-1] == ' ') while (*s == ' ') s++;      // no double gap where it was
   }
   *w = 0;
+  if (w == o) { free(o); return strdup("(emoji)"); }
   return o;
 }
 static float width(void) { return gW - 150; }

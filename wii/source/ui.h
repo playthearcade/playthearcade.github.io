@@ -19,6 +19,7 @@ void ui_nav(bool on);                         // off while a game uses the D-pad
 void ui_block(bool on);                       // buttons drawn now are behind a window: draw them, ignore them
 int  ui_over(float x, float y, float w, float h);       // a mask of the pads pointing here
 bool ui_hot(float x, float y, float w, float h, float *grow, bool *hover);  // a clickable area: true when clicked
+void ui_area(float x, float y, float w, float h);      // somewhere the D-pad can move the hand to, that isn't a button
 bool ui_button(float x, float y, float w, float h, const char *label, BtnStyle st);
 void ui_panel(float x, float y, float w, float h, float r);
 void ui_shadow(float x, float y, float w, float h, float r);

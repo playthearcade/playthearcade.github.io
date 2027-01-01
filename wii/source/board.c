@@ -39,12 +39,12 @@ static const struct { const char *k, *name, *about; } TC[] = {
 
 static const Rules *R;
 static int gi;                                 // 0 chess, 1 checkers
-static Tex pcs[13];
+static Tex pcs[13], wood[2];
 
 
 static BMove legal[MAXMOVES], last, pend[4];
 static int nlegal, npend, sel, drag, nhist, vs, over, gameno;
-static char hist[600][12], code[6], why[96], uci[600][44];
+static char hist[600][28], code[6], why[96], uci[600][44];
 static bool playing, flip, me_white, me_again, opp_again, aborted, card, typing, searching, quit_ask;
 static u8 before[64];
 static int caps_w[13], caps_b[13];
@@ -176,7 +176,7 @@ static void finish_as(int r, const char *w, const char *res) {
   bool won = r == (me_white ? R_WHITE : R_BLACK);
   if (vs == V_ONLINE) {
     aborted = nhist < 2 && !res;
-    if (!aborted) { save.online[gi][r == R_DRAW ? 1 : won ? 0 : 2]++; save_write(); }
+    if (nhist >= 2) { save.online[gi][r == R_DRAW ? 1 : won ? 0 : 2]++; save_write(); }
     if (R->rated) {
       char g[40];
       snprintf(g, sizeof g, "%s:%d", match.key, gameno);
@@ -197,7 +197,7 @@ static void leave_table(void) {
   match_leave();
   gameno = 0; searching = false;
 }
-static void to_menu(void) { ai_stop(); leave_table(); playing = card = quit_ask = false; over = R_NONE; nhist = 0; last.s[0] = 0; flip = false; slide.t = 1; R->reset(); refresh(); }
+static void to_menu(void) { ai_stop(); leave_table(); playing = card = quit_ask = false; over = R_NONE; nhist = 0; last.s[0] = 0; flip = false; me_white = true; slide.t = 1; R->reset(); refresh(); }
 
 static void clocks(void) {
   if (vs != V_ONLINE || over || !playing || !R->timed) return;
@@ -305,13 +305,18 @@ static void ring(float cx, float cy, float r, float w, Col c) {
 }
 static void draw_board(void) {
   float x, y;
-  ui_shadow(bx, by, 8 * sq, 8 * sq, 4);
+  if (gi) {
+    ui_shadow(bx - 8, by - 8, 8 * sq + 16, 8 * sq + 16, 5);
+    rrect(bx - 8, by - 8, 8 * sq + 16, 8 * sq + 16, 5, 0x8a5524ff, 0x8a5524ff);
+    rrect(bx - 6.5f, by - 6.5f, 8 * sq + 13, 8 * sq + 13, 4, 0xd7a868ff, 0xd7a868ff);
+  } else ui_shadow(bx, by, 8 * sq, 8 * sq, 4);
   int chk = playing ? R->check_sq() : -1;
   bool can = playing && !over && !card && mine() && slide.t >= 1 && !npend;
   for (int s = 0; s < 64; s++) {
     sq_xy(s, &x, &y);
+    if (can) ui_area(x, y, sq, sq);
     bool l = ((s >> 3) + (s & 7)) % 2 == 0;
-    rect(x, y, sq, sq, l ? R->light : R->dark);
+    if (gi) tex_draw(&wood[!l], x, y, sq, sq, WHITE); else rect(x, y, sq, sq, l ? R->light : R->dark);
     if (last.s[0] && (s == last.from || s == last.to)) rect(x, y, sq, sq, 0xffff336b);
     if (s == sel) rect(x, y, sq, sq, 0xffff3380);
     if (s == chk) { rect(x, y, sq, sq, 0xe7000050); circle(x + sq / 2, y + sq / 2, sq * .42f, 0xff000090); }
@@ -408,9 +413,9 @@ static void result_card(void) {
   char b[120];
   bool plain = !strncmp(why, "by ", 3) || !strncmp(why, "on ", 3) || !strncmp(why, "with ", 5);
   snprintf(b, sizeof b, "%s%s", !plain ? "" : over == R_DRAW ? "Drawn " : vs == V_LOCAL ? "Won " : won ? "You won " : vs == V_CPU ? "The computer won " : "They won ", why);
-  text_wrap(FS, 16, -120, -40, 240, 20, 2, MUTED, b);
-  if (rated) text(FM, 15, 0, 6, AC, elo.down ? 0xe08a80ff : G1_HI, elo.line);
-  else if (opp_again && !me_again) textf(FM, 15, 0, 6, AC, G1_HI, "%s wants a rematch", match.name);
+  text_fit(FS, 17, 0, -32, 250, AC, MUTED, b);
+  if (rated) text_fit(FM, 15, 0, -6, 250, AC, elo.down ? 0xe08a80ff : elo.busy ? MUTED : G1_HI, elo.line);
+  if (opp_again && !me_again) { char r[48]; snprintf(r, sizeof r, "%s wants a rematch", match.name); text_fit(FS, 14, 0, 12, 250, AC, TXT, r); }
   gfx_pop();
   if (t < 1) return;
   bool live = vs == V_ONLINE && match.st == M_PLAYING && !match.left;
@@ -535,6 +540,7 @@ static void board_scene(const Rules *r, int which) {
   if (cur != which) {
     cur = which; R = r; gi = which;
     for (int i = 1; i < 13; i++) if (art[which][i]) tex_load(&pcs[i], art[which][i], 80, 80, T_RGBA8);
+    tex_load(&wood[0], wood_light_bin, 64, 64, T_RGB565); tex_load(&wood[1], wood_dark_bin, 64, 64, T_RGB565);
     playing = typing = searching = false; vs = V_CPU; me_white = true;
     to_menu();
   }
@@ -554,14 +560,14 @@ static void board_scene(const Rules *r, int which) {
     ai.run = false;
     for (int i = 0; ai.ok && !over && i < nlegal; i++) if (!strcmp(legal[i].s, ai.out)) { BMove m = legal[i]; do_move(&m, false); break; }
   }
-  sq = 46; by = 58;
-  bx = gW > 700 ? 62 : 24;
-  px = bx + 8 * sq + (gW > 700 ? 22 : 12);
+  sq = which ? 44 : 46; by = which ? 66 : 58;
+  bx = (gW > 700 ? 62 : 24) + (which ? 8 : 0);
+  px = (gW > 700 ? 62 : 24) + 368 + (gW > 700 ? 22 : 12);
   pw = gW - px - (gW > 700 ? 50 : 20);
   rect(0, 0, gW, GH, BG);
   ui_block(quit_ask || card);
-  player_bar(by - 38, flip);
-  player_bar(by + 8 * sq + 4, !flip);
+  player_bar(which ? 20 : by - 38, flip);
+  player_bar(by + 8 * sq + (which ? 11 : 4), !flip);
   draw_board();
   ui_block(quit_ask);
   rrect(px, 20, pw, 444, 8, PANEL, PANEL);

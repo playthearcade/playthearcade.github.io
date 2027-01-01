@@ -216,7 +216,10 @@ static bool think(int level, uint32_t seed, volatile bool *quit, char *out) {
   return true;
 }
 
-static void note(const BMove *b, char *out) { strcpy(out, b->s); }
+static void note(const BMove *b, char *o) {          // 22x15x8, with a proper times sign
+  for (const char *s = b->s; *s && s - b->s < 20; s++) if (*s == 'x') o += strlen(strcpy(o, "×")); else *o++ = *s;
+  *o = 0;
+}
 
 const Rules checkers_rules = {"checkers", "Checkers", "ck2", "ck2-lobby", "Red", "Black", false, false, 0xeecd9fff, 0xa8652dff,
   reset, moves, play, wtm, piece, result, check_sq, note, think};

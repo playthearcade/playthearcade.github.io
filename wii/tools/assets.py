@@ -69,6 +69,9 @@ for f in sorted(os.listdir(os.path.join(SRC, 'thumbs'))):
 for f in sorted(os.listdir(os.path.join(SRC, 'pieces'))):
     tex('pc_' + f[:-4], Image.open(os.path.join(SRC, 'pieces', f)), 'RGBA8')
 
+for f in ('light', 'dark'):             # the checkers board
+    tex('wood_' + f, Image.open(os.path.join(SRC, 'wood', f + '.png')), 'RGB565')
+
 # the certificate authorities the server's certificate can come from (text, with a 0 at the end)
 with open(os.environ.get('ROOTS') or os.path.join(SRC, 'roots.pem'), 'rb') as f:
     pem = f.read() + b'\0'
@@ -102,7 +105,7 @@ for x in (21, 28, 35):
 tex('hand', hand.resize((48, 64), Image.LANCZOS), 'RGBA8')
 
 # ---------- fonts ----------
-CHARS = [chr(c) for c in range(32, 127)] + list('’‘“”–—…×•·©é□')
+CHARS = [chr(c) for c in range(32, 127)] + list('’‘“”–—…×•·©é')
 for name, weight, px in (('font_s', 500, 20), ('font_m', 700, 30), ('font_l', 800, 52)):
     f = TTFont(os.path.join(SRC, 'fonts', f'm-plus-rounded-1c-latin-{weight}-normal.woff'))
     cmap = f.getBestCmap()

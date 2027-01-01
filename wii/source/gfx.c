@@ -30,7 +30,7 @@ static void make_discs(void) {
     for (int y = 0; y < n; y++)
       for (int x = 0; x < n; x++) {
         float dx = x + 0.5f - disc_r[i], dy = y + 0.5f - disc_r[i];
-        float v = disc_r[i] - sqrtf(dx * dx + dy * dy);
+        float v = disc_r[i] + 0.5f - sqrtf(dx * dx + dy * dy);      // meets the straight edges exactly
         v = v < 0 ? 0 : v > 1 ? 1 : v;
         d[(y / 4) * (n / 8) * 32 + (x / 8) * 32 + (y & 3) * 8 + (x & 7)] = (u8)(v * 255);   // 8x4 tiles
       }
@@ -285,6 +285,11 @@ void textf(Font f, float px, float x, float y, Align a, Col c, const char *fmt, 
   vsnprintf(b, sizeof b, fmt, ap);
   va_end(ap);
   text(f, px, x, y, a, c, b);
+}
+
+void text_fit(Font f, float px, float x, float y, float w, Align a, Col c, const char *s) {
+  float tw = text_w(f, px, s);
+  text(f, tw > w ? px * w / tw : px, x, y, a, c, s);
 }
 
 static int wrap(Font f, float px, float x, float y, float w, float line, int maxl, Col c, const char *s, bool draw) {

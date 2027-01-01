@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 Save save;
 bool gIsChannel;
@@ -47,11 +48,12 @@ void save_load(void) {
   if (strlen(save.dev) < 12) { rand_id(save.dev, 20); save_write(); }
 }
 
-void save_write(void) {
+// Writing takes a quarter of a second, so a thread does it while the picture keeps moving.
+static void put(const Save *from) {
   u32 n = (sizeof save + 31) & ~31;
   void *b = memalign(32, n);
   memset(b, 0, n);
-  memcpy(b, &save, sizeof save);
+  memcpy(b, from, sizeof save);
   if (gIsChannel && path[0]) {
     s32 fd = ISFS_Open(path, ISFS_OPEN_WRITE);
     if (fd < 0) { ISFS_CreateFile(path, 0, 3, 3, 0); fd = ISFS_Open(path, ISFS_OPEN_WRITE); }
@@ -63,3 +65,23 @@ void save_write(void) {
   }
   free(b);
 }
+static sem_t wake = LWP_SEM_NULL;
+static volatile u32 asked, written;
+static void *writer(void *arg) {
+  for (;;) {
+    LWP_SemWait(wake);
+    u32 n = asked;
+    if (n == written) continue;
+    Save now = save;
+    put(&now);
+    written = n;
+  }
+  return NULL;
+}
+void save_write(void) {
+  static lwp_t t;
+  if (wake == LWP_SEM_NULL) { LWP_SemInit(&wake, 0, 64); LWP_CreateThread(&t, writer, NULL, NULL, 32 * 1024, 30); }
+  asked++;
+  LWP_SemPost(wake);
+}
+void save_finish(void) { for (int i = 0; i < 300 && written != asked; i++) usleep(10000); }

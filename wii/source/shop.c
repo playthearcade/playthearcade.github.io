@@ -11,8 +11,7 @@
 #include <time.h>
 
 // ---------- the shelves ----------
-#define TW 142
-#define TH 80
+static float TW = 142, TH = 80;             // a game's picture
 #define BOARD 30
 #define MAXROWS 24
 static Tex thumbs[64];
@@ -23,6 +22,7 @@ static struct { float x, y, t; } fly;             // the picked game's picture, 
 
 static void layout(void) {
   int per = gW > 700 ? 5 : 4;
+  if (per == 4) { TW = 126; TH = 71; }
   float y = 84;
   nrows = 0;
   for (int i = 0; i < ngames;) {

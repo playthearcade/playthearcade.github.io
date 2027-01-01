@@ -25,11 +25,14 @@ int ui_over(float x, float y, float w, float h) {
   for (int i = 0; i < 4; i++) if (pads[i].ptr && pads[i].x >= x && pads[i].x < x + w && pads[i].y >= y && pads[i].y < y + h) m |= 1 << i;
   return m;
 }
+void ui_area(float x, float y, float w, float h) {
+  if (!blocked && nareas < 96) { area[nareas].x = x; area[nareas].y = y; area[nareas].w = w; area[nareas].h = h; nareas++; }
+}
 bool ui_hot(float x, float y, float w, float h, float *grow, bool *hover) {
   u32 id = ((u32)(x * 7) * 31 + (u32)(y * 7)) * 31 + (u32)(w * 7) * 3 + (u32)h + 1;
   int m = blocked ? 0 : ui_over(x, y, w, h);
   bool click = false;
-  if (!blocked && nareas < 96) { area[nareas].x = x; area[nareas].y = y; area[nareas].w = w; area[nareas].h = h; nareas++; }
+  ui_area(x, y, w, h);
   for (int i = 0; i < 4; i++) if (m >> i & 1) {
     under[i] = id;
     if (was_under[i] != id) { sfx(S_HOVER); rumble(i, 2); }

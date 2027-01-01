@@ -41,4 +41,5 @@ float text_w(Font f, float px, const char *s);
 void  text(Font f, float px, float x, float y, Align a, Col c, const char *s);   // y is the middle of the line
 void  textf(Font f, float px, float x, float y, Align a, Col c, const char *fmt, ...) __attribute__((format(printf, 7, 8)));
 int   text_lines(Font f, float px, float w, const char *s);          // how many lines text_wrap would need
+void  text_fit(Font f, float px, float x, float y, float w, Align a, Col c, const char *s);  // smaller if it has to be
 int   text_wrap(Font f, float px, float x, float y, float w, float line, int maxlines, Col c, const char *s);
