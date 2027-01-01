@@ -20,8 +20,12 @@
 #ifndef APP_VERSION
 #define APP_VERSION 1
 #endif
-#define VERSION_TEXT_(v) #v
-#define VERSION_TEXT(v) VERSION_TEXT_(v)
+#ifndef APP_BUILD
+#define APP_BUILD 0
+#endif
+#define TEXT_(v) #v
+#define TEXT(v) TEXT_(v)
+const char app_version[] = "Version " TEXT(APP_VERSION) ", build " TEXT(APP_BUILD);          // dist.sh looks for this
 
 typedef enum { U_IDLE, U_LOOKING, U_NEWEST, U_FOUND, U_LATER, U_LOADING, U_SAVED, U_FAILED } State;
 static volatile State st;
@@ -135,7 +139,8 @@ void update_window(void) {
     if (gIsChannel) { if (ui_dialog("Update saved", "It's on your SD card, in the wad folder. Install the-arcade.wad with your WAD manager, like the first time.", "OK", NULL, NULL) == 0) { st = U_IDLE; tell = false; } }
     else { int k = ui_dialog("Update ready", "Start The Arcade again to use the new version.", "Leave now", "Later", NULL); if (k == 0) gQuit = true; if (k == 1) { st = U_IDLE; tell = false; } }
   } else {
-    if (st == U_NEWEST) snprintf(b, sizeof b, "You have the newest version (" VERSION_TEXT(APP_VERSION) ").");       // dist.sh looks for this else snprintf(b, sizeof b, "%s", why);
+    if (st == U_NEWEST) snprintf(b, sizeof b, "You have the newest version (%d).", APP_VERSION);
+    else snprintf(b, sizeof b, "%s", why);
     if (ui_dialog(st == U_NEWEST ? "No updates" : "Update", b, "OK", NULL, NULL) == 0) { st = U_IDLE; tell = false; }
   }
 }

@@ -1,14 +1,15 @@
 {
- "version": 3,
- "notes": "Social with friends and messages, the Wii pointer, settings, a desktop look, update checks and a new channel banner.",
+ "version": 4,
+ "build": 6,
+ "notes": "Chess and Checkers start as soon as you move a piece and don't mind a shaky hand. Blocktris can be played pointing at the TV too. About The Arcade is at the bottom of Settings.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 7390464,
-  "sha256": "756c65c13709babd9ac6e2919682a61816f7e96ec6758d6d4c917e1ad83d3747"
+  "size": 7392576,
+  "sha256": "0a7a52980f84361482e45974ede060e74f29e6efe683443cae1c79ea6fbdbbab"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 6450496,
-  "sha256": "dbf03dde1f5069ba82a9636551f5c122b794e7895b4f9ce1cae2ef26596be4b4"
+  "size": 6452576,
+  "sha256": "85dcbdc178de407412d05892ccae493efddc2fd9cefdf3e66086a6493244a361"
  }
 }

@@ -8,7 +8,7 @@
 Pad pads[4], any;
 bool gQuit, gPowerOff;
 static bool sideways;
-static int rum[4], hide[4], rep[4];
+static int rum[4], hide[4], rep[4], aim[4];          // aim: how long it has been pointing at the TV (+) or away from it (-), in frames
 static u32 prev_gc[4];
 static Tex hand[4], shade;
 
@@ -98,7 +98,11 @@ void input_update(void) {
       bool cc = type == WPAD_EXP_CLASSIC;
       p->on = true;
       p->remote = type != WPAD_EXP_CLASSIC;
-      held |= map_remote(w->btns_h & 0xffff, sideways && p->remote);
+      aim[i] = w->ir.valid ? (aim[i] < 0 ? 1 : aim[i] + 1) : (aim[i] > 0 ? -1 : aim[i] - 1);
+      // never turn the control pad round while it's pressed
+      if (!sideways || !p->remote) p->side = false;
+      else if (!(w->btns_h & (WPAD_BUTTON_UP | WPAD_BUTTON_DOWN | WPAD_BUTTON_LEFT | WPAD_BUTTON_RIGHT))) { if (aim[i] > 15) p->side = false; else if (aim[i] < -15) p->side = true; }
+      held |= map_remote(w->btns_h & 0xffff, p->side);
       if (cc) {
         held |= map_classic(w->btns_h & 0xffff0000);
         struct joystick_t *j = &w->exp.classic.ljs;

@@ -10,6 +10,7 @@ typedef struct {
   bool ptr;             // it's pointing at the screen
   bool ir;              // and that's with a real Wii Remote pointer
   bool remote;          // it's a bare Wii Remote, so it can be turned sideways
+  bool side;            // it's being held sideways, not pointed at the TV (only worked out for games that ask, see below)
   float x, y;           // where the hand is
   float roll;           // how far the remote is twisted, in radians
   u32 down, held;
@@ -22,7 +23,7 @@ extern bool gQuit, gPowerOff;
 
 void input_init(void);
 void input_update(void);
-void input_sideways(bool on);   // Wii Remotes are being held sideways: turn the directions to match
+void input_sideways(bool on);   // this game can be played with the Wii Remote sideways: turn the directions while it isn't pointing at the TV
 void input_draw_hands(void);
 void input_warp(int pad, float x, float y);   // put the hand somewhere (moving between buttons with the D-pad)
 void rumble(int pad, int frames);

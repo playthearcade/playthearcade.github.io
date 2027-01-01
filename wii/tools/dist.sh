@@ -2,9 +2,9 @@
 # dist.sh <build dir> <python> <version> <what's new>: fills release/ with the channel, the Homebrew Channel version, and
 # version.json, which tells Wiis there's something newer. They see it once release/ is on the main branch.
 set -e
-B=$1; V=$3; D=$B/dist/apps/the-arcade
+B=$1; V=$3; D=$B/dist/apps/the-arcade; N=$(sed -n 's/^BUILD *?= *//p' Makefile)
 for f in boot.dol channel.dol; do
-  grep -aqF "newest version ($V)" "$B/$f" || { echo "$B/$f isn't version $V: set VERSION in the Makefile and build again"; exit 1; }
+  grep -aqF "Version $V, build $N" "$B/$f" || { echo "$B/$f isn't version $V, build $N: set VERSION and BUILD in the Makefile and build again"; exit 1; }
 done
 rm -rf "$B/dist"; mkdir -p "$D"
 cp "$B/boot.dol" "$D/"
@@ -28,10 +28,10 @@ X
 (cd "$B/dist" && "$2" -m zipfile -c ../the-arcade-homebrew.zip apps)
 mkdir -p release
 cp "$B/the-arcade.wad" "$B/the-arcade-homebrew.zip" "$B/boot.dol" release/
-"$2" - "$V" "$4" <<'X'
+"$2" - "$V" "$N" "$4" <<'X'
 import hashlib, json, os, sys
 def f(n):
     b = open('release/' + n, 'rb').read()
     return {'file': n, 'size': len(b), 'sha256': hashlib.sha256(b).hexdigest()}
-json.dump({'version': int(sys.argv[1]), 'notes': sys.argv[2], 'wad': f('the-arcade.wad'), 'dol': f('boot.dol')}, open('release/version.json', 'w'), indent=1)
+json.dump({'version': int(sys.argv[1]), 'build': int(sys.argv[2]), 'notes': sys.argv[3], 'wad': f('the-arcade.wad'), 'dol': f('boot.dol')}, open('release/version.json', 'w'), indent=1)
 X

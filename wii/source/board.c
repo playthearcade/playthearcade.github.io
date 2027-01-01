@@ -43,7 +43,7 @@ static Tex pcs[13], wood[2];
 
 
 static BMove legal[MAXMOVES], last, pend[4];
-static int nlegal, npend, sel, drag, nhist, vs, over, gameno;
+static int nlegal, npend, sel, drag, nhist, vs, over, gameno, opp;   // opp: who a new game is against, 0 the computer, 1 someone here
 static char hist[600][28], code[6], why[96], uci[600][44];
 static bool playing, flip, me_white, me_again, opp_again, aborted, card, typing, searching, quit_ask;
 static u8 before[64];
@@ -311,7 +311,9 @@ static void draw_board(void) {
     rrect(bx - 6.5f, by - 6.5f, 8 * sq + 13, 8 * sq + 13, 4, 0xd7a868ff, 0xd7a868ff);
   } else ui_shadow(bx, by, 8 * sq, 8 * sq, 4);
   int chk = playing ? R->check_sq() : -1;
-  bool can = playing && !over && !card && mine() && slide.t >= 1 && !npend;
+  // the board is ready as soon as it's on screen: picking up a piece starts the game, as on the website
+  bool ready = !playing && !quit_ask && (!searching || match.st == M_FAILED);
+  bool can = ready || (playing && !over && !card && mine() && slide.t >= 1 && !npend);
   for (int s = 0; s < 64; s++) {
     sq_xy(s, &x, &y);
     if (can) ui_area(x, y, sq, sq);
@@ -359,18 +361,28 @@ static void draw_board(void) {
     Col w = 0xffffffc0;
     rect(x, y, sq, 3, w); rect(x, y + sq - 3, sq, 3, w); rect(x, y + 3, 3, sq - 6, w); rect(x + sq - 3, y + 3, 3, sq - 6, w);
   }
-  static int dpad = -1, dfrom;
+  static int dpad = -1, dfrom, dheld;
   static float dx0, dy0;
   int drop = -1;
+  bool carried = false;
   if (can && hover >= 0 && pads[pad].down & (B_A | (pads[pad].ir ? 0 : B_2))) {
     int p = R->piece(hover);
     if (sel >= 0 && hover != sel) drop = hover;
     bool own = p && (p < 7) == white();
-    if (own) { bool go = false; for (int i = 0; i < nlegal; i++) go |= legal[i].from == sel && legal[i].to == hover; if (!go) { sel = hover; drop = -1; sfx(S_TICK); dpad = pad; dfrom = hover; dx0 = pads[pad].x; dy0 = pads[pad].y; } }
+    if (own) {
+      bool go = false;
+      for (int i = 0; i < nlegal; i++) go |= legal[i].from == sel && legal[i].to == hover;
+      if (!go) {
+        if (ready) { if (searching) match_leave(); start_game(opp ? V_LOCAL : V_CPU); }
+        sel = hover; drop = -1; sfx(S_TICK);
+        dpad = pad; dfrom = hover; dheld = 0; dx0 = pads[pad].x; dy0 = pads[pad].y;
+      }
+    }
   } else if (can && dpad >= 0 && sel == dfrom && sel >= 0) {       // holding A carries the piece
     Pad *q = &pads[dpad];
-    if (q->held & B_A) { if (fabsf(q->x - dx0) + fabsf(q->y - dy0) > sq * .4f) drag = sel; if (drag >= 0) tex_draw(&pcs[R->piece(drag)], q->x - sq * .55f, q->y - sq * .55f, sq * 1.1f, sq * 1.1f, WHITE); }
-    else { if (drag >= 0 && hover >= 0 && hover != drag) drop = hover; drag = dpad = -1; }
+    // a hand always shakes a little when it presses A, so only a longer hold carries
+    if (q->held & B_A) { if (++dheld > 12 && fabsf(q->x - dx0) + fabsf(q->y - dy0) > sq * .6f) drag = sel; if (drag >= 0) tex_draw(&pcs[R->piece(drag)], q->x - sq * .55f, q->y - sq * .55f, sq * 1.1f, sq * 1.1f, WHITE); }
+    else { if (drag >= 0 && hover >= 0 && hover != drag) { drop = hover; carried = true; } drag = dpad = -1; }
   } else dpad = drag = -1;
   if (can && any.down & B_B) sel = -1;
   if (drop >= 0) {
@@ -381,7 +393,7 @@ static void draw_board(void) {
       else if (best < 0 || strlen(legal[i].s) > strlen(legal[best].s)) best = i;      // two ways to jump there: the longer
     }
     drag = -1;
-    if (best >= 0) { BMove m = legal[best]; do_move(&m, true); } else if (!npend) sel = -1;
+    if (best >= 0) { BMove m = legal[best]; do_move(&m, true); } else if (!npend && !carried) sel = -1;     // put down in a wrong place: still picked
   }
   if (npend) {                                  // what to promote to
     sq_xy(pend[0].to, &x, &y);
@@ -470,7 +482,6 @@ static void need_account(void) { account_scene_from(gi ? checkers_scene : chess_
 static void panel_menu(void) {
   float x = px + 10, w = pw - 20, y = 72;
   label(y, "OPPONENT"); y += 10;
-  static int opp;
   if (dbtn(x, y, w / 2 - 2, 28, "Computer", opp == 0 ? 2 : 0, true)) opp = 0;
   if (dbtn(x + w / 2 + 2, y, w / 2 - 2, 28, "2 players", opp == 1 ? 2 : 0, true)) opp = 1;
   y += 36;
@@ -483,7 +494,8 @@ static void panel_menu(void) {
   } else text_wrap(FS, 15, x + 2, y + 14, w, 20, 2, MUTED, "Share one Wii Remote, or point with one each.");
   y += 64;
   if (dbtn(x, y, w, 36, "New game", 1, true)) start_game(opp ? V_LOCAL : V_CPU);
-  y += 54;
+  text(FS, 15, x + w / 2, y + 48, AC, MUTED, "or just move a piece");
+  y += 70;
   rect(px, y, pw, 1, 0xffffff14); y += 15;
   label(y, "PLAY ONLINE");
   if (R->rated && elo.known) textf(FM, 15, px + pw - 12, y, AR, GOLD, "Elo %d%s", (int)(elo.r + .5), elo.rd > 110 ? "?" : "");

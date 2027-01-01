@@ -5,9 +5,10 @@ MBEDTLS ?= mbedtls
 PYTHON  ?= python3
 B       ?= build
 DEFS    ?=
-VERSION ?= 3
+VERSION ?= 4
+BUILD   ?= 6
 CFLAGS  := -O2 -g -Wall -Wno-format-truncation -ffunction-sections -fdata-sections $(MACHDEP) -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include -I$(PORTLIBS_PATH)/wii/include \
-           -I$(MBEDTLS)/include -Isource -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' -DAPP_VERSION=$(VERSION) $(DEFS)
+           -I$(MBEDTLS)/include -Isource -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' -DAPP_VERSION=$(VERSION) -DAPP_BUILD=$(BUILD) $(DEFS)
 LDFLAGS := -g $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$@.map
 LIBS    := -L$(PORTLIBS_PATH)/ppc/lib -L$(PORTLIBS_PATH)/wii/lib -L$(LIBOGC_LIB) -ljansson -ljpeg -lfat -lwiiuse -lbte -lasnd -logc -lm
 SRC     := $(wildcard source/*.c)

@@ -141,8 +141,9 @@ void tris_scene(void) {
     for (int i = 0; i < 4; i++) {
       Pad *p = &pads[i];
       r |= p->repeat;
-      // 2 and 1 turn on a Wii Remote held sideways, and A or B holds; on other controllers A and B turn, and X, Y, L or R holds
-      d |= (p->down & B_2 ? 1 : 0) | (p->down & B_1 ? 2 : 0) | (p->down & (p->remote ? B_A | B_B | B_MINUS : B_MINUS) ? 4 : 0);
+      // 2 and 1 turn on a Wii Remote held sideways, and A or B holds; pointing at the TV, and on other controllers, A and B
+      // turn, and - (X, Y, L or R on those) holds
+      d |= (p->down & (p->side ? B_2 : B_2 | B_A) ? 1 : 0) | (p->down & (p->side ? B_1 : B_1 | B_B) ? 2 : 0) | (p->down & (p->side ? B_A | B_B | B_MINUS : B_MINUS) ? 4 : 0);
     }
     if (r & B_LEFT && !hits(&T.p, -1, 0)) { T.p.x--; sfx(S_TICK); }
     if (r & B_RIGHT && !hits(&T.p, 1, 0)) { T.p.x++; sfx(S_TICK); }
@@ -182,13 +183,17 @@ void tris_scene(void) {
   box(rx, by, sw, 118, "NEXT"); mini(rx + sw / 2, by + 70, T.next, 1);
   box(rx, by + 132, sw, 60, "LEVEL"); textf(FM, 22, rx + 11, by + 172, AL, P_TXT, "%d", T.level);
   box(rx, by + 206, sw, 60, "LINES"); textf(FM, 22, rx + 11, by + 246, AL, P_TXT, "%d", T.lines);
-  static const char *const keys[6][2] = {{"2", "rotate"}, {"1", "rotate back"}, {"Up", "hard drop"}, {"Down", "soft drop"}, {"A", "hold"}, {"+", "pause"}};
+  static const char *const held[2][6][2] = {{{"A", "rotate"}, {"B", "rotate back"}, {"Up", "hard drop"}, {"Down", "soft drop"}, {"-", "hold"}, {"+", "pause"}},
+    {{"2", "rotate"}, {"1", "rotate back"}, {"Up", "hard drop"}, {"Down", "soft drop"}, {"A", "hold"}, {"+", "pause"}}};
+  bool side = false;
+  for (int i = 0; i < 4; i++) side |= pads[i].side;
+  const char *const (*keys)[2] = held[side];
   for (int i = 0; i < 6; i++) { text(FM, 14, rx, by + 286 + i * 21, AL, P_TXT, keys[i][0]); text(FS, 14, rx + 8 + text_w(FM, 14, keys[i][0]), by + 286 + i * 21, AL, P_MUTED, keys[i][1]); }
   if (!play) {
     float cx = gW / 2;
     rect(bx, by, 10 * s, 20 * s, 0x0b0918d9);
     text(FL, 30, cx, 150, AC, P_TXT, T.paused ? "Paused" : T.over ? "Game over" : "Blocktris");
-    char b[64] = "Hold the Wii Remote sideways.\nClear lines. Don't hit the top.";
+    char b[64] = "Hold the remote sideways, or point it at the TV.";
     if (T.over) snprintf(b, sizeof b, "Score %d · %d lines", T.score, T.lines);
     if (T.paused) strcpy(b, "Press + to keep going.");
     char *nl = strchr(b, '\n');

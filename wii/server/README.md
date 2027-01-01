@@ -3,16 +3,14 @@
 The server only answers your own websites. The Wii says it is `wii://the-arcade`, so that name has to be on two lists in the
 server's code. Nothing else changes, and the website keeps working as before.
 
-**Use the private `arcade-realtime` repository.** The `realtime-worker/` folder in the projects repository is an old copy:
-deploying that one would put an old server online and could break chat, accounts and online games.
+**Change it on Cloudflare's website, not from a repository.** On 1 January 2027 no repository had all of the live server's
+code (Krillion's `/krn` route, for one, is in none of them), so deploying from one could take something away.
 
-1. In `arcade-realtime`, open the server's `worker.js` and find the line that starts with `const ALLOWED_ORIGINS = [`.
-   Add `'wii://the-arcade', ` right after the `[`.
-2. Do the same on the line that starts with `const ACCT_ORIGINS = [`.
-3. Deploy it from the `arcade-realtime` folder (a push to its `main` branch also does this if its Cloudflare secrets are set):
+1. Go to https://dash.cloudflare.com, open **Workers & Pages**, then **arcade-realtime**, then **Edit code**.
+2. Search for `ALLOWED_ORIGINS = [` and type `"wii://the-arcade", ` right after the `[`.
+3. Search for `ACCT_ORIGINS = [` and type `"wii://the-arcade", ` right after the `[`.
+4. Press **Deploy**.
 
-   ```bash
-   npx wrangler deploy --config wrangler.toml
-   ```
+If anything goes wrong, **Deployments** on the same page can go back to the version before.
 
 Until then the Wii's online play, sign-in, Social and chat say "The Arcade's server isn't letting Wiis in yet." Everything else works.

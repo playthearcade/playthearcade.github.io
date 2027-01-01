@@ -10,7 +10,7 @@ const GameInfo games[] = {
   {"checkers", "Checkers", "Board", "American checkers with optional jumps, multi-jumps and kings. Play the computer on five levels, a friend on the same Wii, or people on the website and other Wiis.", thumb_checkers_bin, checkers_scene, 0, 13, 3,
     {{"A", "Pick up and move a piece"}, {"Hold A", "Drag a piece"}, {"B", "Put it back"}, {"D-pad", "Move the hand without pointing"}}},
   {"block-drop", "Blocktris", "Puzzle", "Fit the falling blocks together and clear lines. Every ten lines it gets faster. Hold a piece for later, and see where yours will land.", thumb_block_drop_bin, tris_scene, 0, 16, 2,
-    {{"Hold it", "Sideways, with the + Control Pad on the left"}, {"2 and 1", "Rotate, and rotate back"}, {"Up", "Hard drop"}, {"Down", "Soft drop"}, {"A", "Hold a piece"}, {"+", "Pause"}}},
+    {{"Sideways", "2 and 1 rotate, A holds a piece"}, {"Pointing", "A and B rotate, - holds a piece"}, {"+ Pad", "Move the piece"}, {"Up", "Hard drop"}, {"Down", "Soft drop"}, {"+", "Pause"}}},
   {"2048", "2048", "Puzzle", "Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.", thumb_2048_bin, g2048_scene, 0, 18, 2,
     {{"+ Pad", "Slide every tile"}, {"Hold A", "Flick the Wii Remote to slide"}}},
   {"earth-guesser", "Earth Guesser", "Puzzle", "Look around real Street View, follow the roads and read the signs, then drop a pin on the world map. The closer you are, the more points, up to 5,000 a round. Pick a map (World, Europe, USA, Asia and more), set the rounds and a timer, or play online where everyone gets the same places.", thumb_earth_guesser_bin, NULL, 1, 20, 1,

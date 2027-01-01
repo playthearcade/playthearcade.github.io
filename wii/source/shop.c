@@ -8,6 +8,7 @@
 #include "save.h"
 #include "update.h"
 #include <math.h>
+#include <ogcsys.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -275,7 +276,28 @@ static void account_scene(void) {
       save_write();
     }
   }
-  float max = 14 + 94 + n * h + 14 - (y1 - y0);
+  top += n * h + 16;
+  // about
+  int ready = 0;
+  for (int i = 0; i < ngames; i++) ready += games[i].play != NULL;
+  char num[40], con[60];
+  snprintf(num, sizeof num, "%d to play, %d coming", ready, ngames - ready);
+  snprintf(con, sizeof con, "%s, %s, IOS%d", gIsChannel ? "Wii channel" : "Homebrew app", gW > 700 ? "widescreen" : "4:3", (int)IOS_GetVersion());
+  const char *const facts[][2] = {{"Games", num}, {"Online", "Plays with the website and other Wiis"}, {"Running as", con}};
+  const float about = 222;
+  ui_panel(x, top, w, about, 14);
+  ui_logo(x + 20, top + 18, 48);
+  text(FM, 21, x + 82, top + 31, AL, INK, "The Arcade for Wii");
+  text(FS, 16, x + 82, top + 55, AL, INK2, app_version);
+  for (int i = 0; i < 3; i++) {
+    float y = top + 82 + i * 30;
+    rect(x + 18, y, w - 36, 1, RULE);
+    text(FM, 15, x + 20, y + 16, AL, INK, facts[i][0]);
+    text_fit(FS, 15, x + 130, y + 16, w - 150, AL, INK2, facts[i][1]);
+  }
+  rect(x + 18, top + 172, w - 36, 1, RULE);
+  text_wrap(FS, 14.5f, x + 20, top + 187, w - 40, 19, 2, INK2, "A free arcade of games you can play anywhere, with the same account, chat and friends on every screen.");
+  float max = 14 + 94 + n * h + 16 + about + 14 - (y1 - y0);
   ui_block(step == 3 || upd);
   ui_scrolled(0);
   gfx_clip(0, GH);

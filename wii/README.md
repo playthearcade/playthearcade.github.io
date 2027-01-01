@@ -26,7 +26,7 @@ play on the website. Posts written on the Wii are text. Uploading pictures and m
 ## Controls
 
 Point and press A, or use the +Control Pad. Classic and GameCube controllers work too. Hold B and move, or press + and −,
-to scroll the shelves. HOME leaves. Blocktris is played with the Wii Remote sideways.
+to scroll the shelves. HOME leaves. Blocktris is played with the Wii Remote sideways, or pointing at the TV.
 
 ## Settings
 
