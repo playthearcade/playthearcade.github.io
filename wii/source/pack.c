@@ -7,7 +7,7 @@
 #include <string.h>
 #include <zlib.h>
 
-typedef struct { char name[16]; u16 w, h; u32 fmt, at, len; } Item;       // fmt: a TexFmt, or 3 data, 4 sound
+typedef struct { char name[16]; u16 w, h; u32 fmt, at, len; } Item;       // fmt: a TexFmt, or 3 for data, 4 for a sound
 static const u8 *want, *have;
 static u8 *mem;
 static volatile int busy;             // 1 while a thread unpacks, 2 when it has
@@ -47,7 +47,7 @@ const void *pack_data(const char *name, int *len) {
 }
 bool pack_tex(Tex *t, const char *name) {
   const Item *i = find(name);
-  if (!i || i->fmt > T_RGBA8) return false;
+  if (!i || i->fmt == 3 || i->fmt == 4) return false;
   tex_load(t, mem + i->at, i->w, i->h, i->fmt);
   return true;
 }

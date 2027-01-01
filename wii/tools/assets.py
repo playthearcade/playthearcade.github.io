@@ -58,6 +58,13 @@ def rgba8(img):
     return np.concatenate([ar, gb], axis=2).tobytes()
 
 
+def ia8(img):
+    a = np.asarray(img.convert('RGBA')).astype(np.float32)      # black and white, with see-through parts
+    k = a[..., 3]
+    i = np.where(k > 0, a[..., 1], 255)
+    return tiles(k.astype(np.uint16) << 8 | i.astype(np.uint16), 4, 4).astype('>u2').tobytes()
+
+
 def tex(name, img, fmt):
     emit(name, {'I8': i8, 'RGB565': rgb565, 'RGBA8': rgba8}[fmt](img))
     head.append(f'#define {name}_w {img.width}\n#define {name}_h {img.height}')
@@ -282,9 +289,11 @@ for g in sorted(os.listdir(PACKS)):
                 img = img.getchannel('A') if 'A' in img.getbands() else img.convert('L')
             elif n.endswith('.565'):
                 n, kind = n[:-4], 1
-            tw, th = ((8, 4), (4, 4), (4, 4))[kind]
+            elif n.endswith('.ia8'):           # black and white, each to be given a colour
+                n, kind = n[:-4], 5
+            tw, th = (8, 4) if kind == 0 else (4, 4)
             assert img.width % tw == 0 and img.height % th == 0 and max(img.size) <= 1024, (g, f, img.size)
-            items.append((n, img.width, img.height, kind, (i8, rgb565, rgba8)[kind](img)))
+            items.append((n, img.width, img.height, kind, (i8, rgb565, rgba8, None, None, ia8)[kind](img)))
         elif f == 'sounds.json':
             items += [(k, 0, 0, 4, webaudio(v)) for k, v in json.load(open(full)).items()]
         else:

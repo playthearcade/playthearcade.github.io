@@ -124,7 +124,7 @@ void gfx_init(void) {
 }
 
 // how a pixel gets its colour: plain, stencilled by a texture, or the texture itself
-enum { M_NONE, M_PLAIN, M_MASK, M_TEX };
+enum { M_NONE, M_PLAIN, M_MASK, M_TEX, M_DUO };
 static int mode;
 static Tex *bound;
 
@@ -135,7 +135,8 @@ static void use(int m, Tex *t) {
     if (m == M_PLAIN) GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
     else if (m == M_TEX) GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
     else {
-      GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+      if (m == M_DUO) GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_RASC, GX_CC_C0, GX_CC_TEXC, GX_CC_ZERO);
+      else GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
       GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_TEXA, GX_CA_ZERO);
       GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
       GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
@@ -170,7 +171,7 @@ void gfx_end(void) {
 }
 
 void tex_load(Tex *t, const void *data, int w, int h, TexFmt f) {
-  static const u8 fmt[] = {GX_TF_I8, GX_TF_RGB565, GX_TF_RGBA8};
+  static const u8 fmt[] = {GX_TF_I8, GX_TF_RGB565, GX_TF_RGBA8, 0, 0, GX_TF_IA8};
   t->w = w; t->h = h;
   GX_InitTexObj(&t->obj, (void *)data, w, h, fmt[f], GX_CLAMP, GX_CLAMP, GX_FALSE);
   GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
@@ -305,6 +306,19 @@ void tex_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col
   use(M_TEX, t);
   GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
   for (int i = 0; i < 4; i++) v(p[i][0], p[i][1], c, i == 1 || i == 2 ? s1 : s0, i > 1 ? t1 : t0);
+  GX_End();
+}
+void tex_duo(Tex *t, float p[4][2], Col c, Col light) {
+  use(M_DUO, t);
+  GX_SetTevColor(GX_TEVREG0, (GXColor){light >> 24, light >> 16, light >> 8, 255});
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  for (int i = 0; i < 4; i++) v(p[i][0], p[i][1], c, i == 1 || i == 2, i > 1);
+  GX_End();
+}
+void tri3(const float p[3][2], const Col c[3]) {
+  use(M_PLAIN, NULL);
+  GX_Begin(GX_TRIANGLES, GX_VTXFMT0, 3);
+  for (int i = 0; i < 3; i++) v(p[i][0], p[i][1], c[i], 0, 0);
   GX_End();
 }
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_MASK, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }

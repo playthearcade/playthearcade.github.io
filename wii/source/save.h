@@ -28,6 +28,7 @@ typedef struct {
     s16 answer[7];
     u8 pts[7], sent, pad[2];
   } kd;
+  struct { s32 games, wins, rounds, played; u8 sort, pad[3]; } uno;
 } Save;
 extern Save save;
 extern bool gIsChannel;   // started from the Wii Menu, not the Homebrew Channel

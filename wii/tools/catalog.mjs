@@ -17,10 +17,12 @@ const WII = {
     [['Sideways', '2 and 1 rotate, A holds a piece'], ['Pointing', 'A and B rotate, - holds a piece'], ['+ Pad', 'Move the piece'], ['Up', 'Hard drop'], ['Down', 'Soft drop'], ['+', 'Pause']]],
   'krill-dive': ['krill_scene', 'A daily trivia game where rare answers score more. Everyone gets the same seven prompts each day, with 25 seconds for each, and every point sinks your krill deeper toward the trench floor at 7,000 m. The daily dive, its leaderboard and Versus lobbies are shared with the website.',
     [['A', 'Press a key'], ['B', 'Delete'], ['-', 'Space'], ['+', 'Send your answer'], ['+ Pad', 'Move between the keys'], ['HOME', 'Stop the dive']]],
+  uno: ['uno_scene', 'The classic card game for 2 to 10 players. Match the pile by colour, number or symbol, play action cards, and call UNO on your last card. Play Classic, No Mercy or Flip against bots, or online with friends on the website and other Wiis.',
+    [['A', 'Play a card, or draw from the pile'], ['B', 'Draw when nothing matches'], ['1', 'Call UNO!'], ['-', 'Sort your cards'], ['+ Pad', 'Move along your cards'], ['+', 'Menu']]],
   2048: ['g2048_scene', 'Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.',
     [['+ Pad', 'Slide every tile'], ['Hold A', 'Flick the Wii Remote to slide']]],
 };
-const ORDER = ['krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
+const ORDER = ['uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
 const SHELVES = [['Ready to play', null], ['Board & puzzle', ['Board', 'Puzzle', 'Card', 'Strategy', 'Casino']], ['Racing & sports', ['Racing', 'Driving', 'Sports']],
   ['Action', ['Shooter', 'Action', 'Survival', 'Thriller', 'Platformer', 'Arcade']], ['Build & explore', ['Sandbox']]];
 let news = [], rows = [];
