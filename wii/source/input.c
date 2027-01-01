@@ -1,6 +1,7 @@
 #include "input.h"
 #include "assets.h"
 #include "gfx.h"
+#include "save.h"
 #include <string.h>
 #include <wiiuse/wpad.h>
 
@@ -9,7 +10,7 @@ bool gQuit, gPowerOff;
 static bool sideways;
 static int rum[4], hide[4], rep[4];
 static u32 prev_gc[4];
-static Tex hand;
+static Tex hand[4], shade;
 
 static void on_power(void) { gQuit = gPowerOff = true; }
 static void on_remote_power(s32 chan) { gQuit = gPowerOff = true; }
@@ -23,7 +24,9 @@ void input_init(void) {
   SYS_SetPowerCallback(on_power);
   SYS_SetResetCallback(on_reset);
   WPAD_SetPowerButtonCallback(on_remote_power);
-  tex_load(&hand, hand_bin, hand_w, hand_h, T_RGBA8);
+  static const u8 *const pic[4] = {hand1_bin, hand2_bin, hand3_bin, hand4_bin};
+  for (int i = 0; i < 4; i++) tex_load(&hand[i], pic[i], hand1_w, hand1_h, T_RGBA8);
+  tex_load(&shade, handshade_bin, handshade_w, handshade_h, T_I8);
   for (int i = 0; i < 4; i++) { pads[i].x = gW / 2; pads[i].y = GH / 2; hide[i] = 0; }
 }
 
@@ -106,6 +109,11 @@ void input_update(void) {
       }
       if (w->ir.valid) { p->x = w->ir.x; p->y = w->ir.y; p->ptr = p->ir = true; hide[i] = 12; }
     }
+    // the hand turns with the remote, and straightens up when something else moves it
+    float turn = (p->ir ? w->orient.roll * 3.14159265f / 180 : 0) - p->roll;
+    while (turn > 3.14159265f) turn -= 6.2831853f;
+    while (turn < -3.14159265f) turn += 6.2831853f;
+    if (p->ir || hide[i] > 12) p->roll += turn * .25f;
     if (gcs >> i & 1 || PAD_ButtonsHeld(i) || PAD_StickX(i) || PAD_StickY(i)) {
       held |= map_gc(PAD_ButtonsHeld(i));
       float sx = PAD_StickX(i) / 80.0f, sy = PAD_StickY(i) / 80.0f;
@@ -126,15 +134,16 @@ void input_update(void) {
 
 void input_warp(int i, float x, float y) { pads[i].x = x; pads[i].y = y; pads[i].ptr = true; hide[i] = 1200; }
 
-void rumble(int i, int frames) { if (i >= 0 && i < 4 && pads[i].remote) { WPAD_Rumble(i, 1); rum[i] = frames; } }
+void rumble(int i, int frames) { if (i >= 0 && i < 4 && pads[i].remote && !save.no_rumble) { WPAD_Rumble(i, 1); rum[i] = frames; } }
 
 void input_draw_hands(void) {
-  static const Col tint[4] = {0xffffffff, 0xffd9d9ff, 0xdcffdcff, 0xfff6c8ff};
+  static const float size[3] = {.9f, .68f, 1.15f};
+  const float k = size[save.ptr % 3], w = HAND_UNITS_W * k, h = HAND_UNITS_H * k, ox = HAND_TIP_X * k, oy = HAND_TIP_Y * k;
   for (int i = 3; i >= 0; i--) {
-    if (!pads[i].ptr) continue;
-    float s = pads[i].held & B_A ? 0.92f : 1;
-    // the fingertip is what points
-    tex_draw(&hand, pads[i].x - 17 * s + 2, pads[i].y - 5 * s + 4, 48 * s, 64 * s, 0x00000030);
-    tex_draw(&hand, pads[i].x - 17 * s, pads[i].y - 5 * s, 48 * s, 64 * s, tint[i]);
+    Pad *p = &pads[i];
+    if (!p->ptr) continue;
+    // the fingertip is what points; the shadow falls the same way however the hand is turned
+    tex_turn(&shade, p->x + 4, p->y + 5, ox, oy, w, h, p->roll, true, 0x0000006c);
+    tex_turn(&hand[i], p->x, p->y, ox, oy, w, h, p->roll, false, 0xffffffff);
   }
 }

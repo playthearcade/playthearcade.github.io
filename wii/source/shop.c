@@ -4,11 +4,12 @@
 #include "audio.h"
 #include "board.h"
 #include "catalog.h"
+#include "desk.h"
 #include "save.h"
+#include "update.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 // ---------- the shelves ----------
 static float TW = 142, TH = 80;             // a game's picture
@@ -18,7 +19,7 @@ static Tex thumbs[64];
 static struct { int first, n, shelf; float y; } row[MAXROWS];
 static int nrows, chosen = -1;
 static float scroll, target, bottom;
-static struct { float x, y, t; } fly;             // the picked game's picture, on its way to its page
+static struct { float x, y, w, t; } fly;            // the picked game's picture, on its way to its page
 
 static void layout(void) {
   int per = gW > 700 ? 5 : 4;
@@ -37,49 +38,6 @@ static void layout(void) {
   }
   for (int i = 0; i < ngames; i++) tex_load(&thumbs[i], games[i].thumb, 256, 144, T_RGB565);
   bottom = y - 340;
-}
-
-// the Wii Menu's bar: high at both ends, lower in the middle
-static float bar_top(float x) {
-  float d = fabsf(x - gW / 2) / (gW / 2), t = (d - .42f) / .22f;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return 418 - 40 * t * t * (3 - 2 * t);
-}
-static void bar(void) {
-  for (float x = 0; x < gW; x += 6) {
-    float a = bar_top(x), b = bar_top(x + 6);
-    slab(x, x + 6, a - 7, b - 7, 480, 0x40505c00, 0x40505c60);
-    slab(x, x + 6, a, b, 480, 0xdfe3e5ff, 0xc6cbceff);
-    GX_Flush();
-  }
-  for (float x = 0; x < gW; x += 6) {
-    float a = bar_top(x), b = bar_top(x + 6);
-    tri(x, a - 2, x + 6, b - 2, x, a + 2, SKY); tri(x + 6, b - 2, x + 6, b + 2, x, a + 2, SKY);
-  }
-}
-static void clock_face(void) {
-  time_t t = time(NULL);
-  struct tm *m = localtime(&t);
-  char b[48];
-  int h = m->tm_hour % 12 ? m->tm_hour % 12 : 12;
-  snprintf(b, sizeof b, "%d%c%02d %s", h, t & 1 ? ':' : ' ', m->tm_min, m->tm_hour < 12 ? "AM" : "PM");
-  // the colon blinks without the rest moving
-  char w[48];
-  snprintf(w, sizeof w, "%d:%02d %s", h, m->tm_min, m->tm_hour < 12 ? "AM" : "PM");
-  float tw = text_w(FM, 28, w), x = gW / 2 - tw / 2;
-  char hh[4];
-  snprintf(hh, sizeof hh, "%d", h);
-  text(FM, 28, x, 438, AL, 0x8b959bff, hh);
-  x += text_w(FM, 28, hh);
-  if (t & 1) text(FM, 28, x, 438, AL, 0x8b959bff, ":");
-  text(FM, 28, x + text_w(FM, 28, ":"), 438, AL, 0x8b959bff, w + strlen(hh) + 1);
-  strftime(b, sizeof b, "%a %d/%m", m);
-  text(FM, 17, gW / 2, 463, AC, 0x8b959bff, b);
-}
-static void bubble(float x, float y, Col c) {       // a speech bubble, for the chat
-  rrect(x - 15, y - 13, 30, 21, 7, c, c);
-  tri(x - 8, y + 6, x + 2, y + 6, x - 9, y + 15, c);
-  for (int i = -1; i <= 1; i++) circle(x + i * 8, y - 2.5f, 2.3f, WHITE);
 }
 
 static void draw_shelf(int r, float y, bool hot) {
@@ -102,7 +60,7 @@ static void draw_shelf(int r, float y, bool hot) {
       text(FM, 12.5f, 0, TH / 2 - 15.5f, AC, INK2, "Coming soon");
     }
     gfx_pop();
-    if (c) { sfx(S_FOUND); chosen = g; fly.x = x; fly.y = ty; fly.t = 0; }
+    if (c) { sfx(S_FOUND); chosen = g; fly.x = x; fly.y = ty; fly.w = TW; fly.t = 0; }
   }
   float by = y + TH;
   rect(x0, y - 16, 2, TH + 16, 0xb9c1c6ff); rect(x1 - 2, y - 16, 2, TH + 16, 0xb9c1c6ff);
@@ -130,8 +88,10 @@ static void draw_case(float s, bool hot) {
     float y = row[r].y - s;
     if (y > 500 || y < -170) continue;
     if (!r || row[r].shelf != row[r - 1].shelf) text(FM, 19, 42, y - 29, AL, INK, shelf_names[row[r].shelf]);
+    ui_scrolled(s);
     draw_shelf(r, y, hot && y > 20 && y < 380);
   }
+  ui_scrolled(0);
   if (s < 90) {
     ui_logo(34, 22 - s, 44);
     text(FL, 34, 92, 45 - s, AL, INK, "The Arcade");
@@ -140,15 +100,32 @@ static void draw_case(float s, bool hot) {
 }
 
 static void game_scene(void);
+static bool leave;
+void shop_leave(void) { leave = true; }
+static void leaving(void) {                    // the HOME Menu, or news of an update
+  if (!leave) { update_window(); return; }
+  int b = ui_dialog("HOME Menu", gIsChannel ? "Go back to the Wii Menu?" : "Leave The Arcade?", gIsChannel ? "Wii Menu" : "Leave", "Stay here", NULL);
+  if (b == 0) gQuit = true;
+  if (b == 1) leave = false;
+}
 void shop_home(void) {
-  static bool ready, leave;
-  if (!ready) { layout(); ready = true; }
+  static float ready;
+  if (ready != gW) { layout(); ready = gW; }
   music(save.music);
-  ui_block(leave);
+  bool upd = update_showing();
+  if (gDesk) {
+    fly.w = 0;
+    int g = desk_home(thumbs, leave || upd, &fly.x, &fly.y, &fly.w);
+    if (g >= 0) { chosen = g; fly.t = 0; scene_go(game_scene); }
+    if (!upd && any.down & B_HOME) { leave = !leave; sfx(S_CLICK); }
+    leaving();
+    return;
+  }
+  ui_block(leave || upd);
   // the D-pad turns the shelves when the hand reaches the end of the screen
   for (int i = 0; i < 4; i++) {
     Pad *p = &pads[i];
-    if (!p->repeat || leave) continue;
+    if (!p->repeat || leave || upd) continue;
     if (p->ir || !p->ptr || !(p->repeat & (B_UP | B_DOWN))) { if (p->ir) { if (p->repeat & B_DOWN) target += 60; if (p->repeat & B_UP) target -= 60; } continue; }
     if (p->repeat & B_DOWN && p->y > 250 && p->y < 372 && target < bottom - 1) { target += TH + BOARD + 18; p->repeat &= ~B_DOWN; }
     if (p->repeat & B_UP && p->y < 190 && target > 1) { target -= TH + BOARD + 18; p->repeat &= ~B_UP; }
@@ -156,42 +133,32 @@ void shop_home(void) {
   // holding B and moving the hand pulls the shelves
   static int grab = -1;
   static float gy, gs;
-  for (int i = 0; i < 4 && !leave; i++) if (pads[i].ir && pads[i].down & B_B) { grab = i; gy = pads[i].y; gs = target; }
+  for (int i = 0; i < 4 && !leave && !upd; i++) if (pads[i].ir && pads[i].down & B_B) { grab = i; gy = pads[i].y; gs = target; }
   if (grab >= 0) { if (pads[grab].held & B_B && pads[grab].ir) target = gs - (pads[grab].y - gy) * 1.6f; else grab = -1; }
   if (any.repeat & B_PLUS) target += 200;
   if (any.repeat & B_MINUS) target -= 200;
   if (target > bottom) target = bottom;
   if (target < 0) target = 0;
-  scroll += (target - scroll) * .22f;
+  scroll += (target - scroll) * (save.still ? 1 : .22f);
 
   draw_case(scroll, grab < 0);
-  bar();
-  clock_face();
-  float g;
-  if (ui_round(66, 430, 32, &g)) account_scene_from(shop_home);
-  ui_logo(46, 410, 40);
-  if (ui_round(gW - 66, 430, 32, &g)) scene_go(chat_scene);
-  bubble(gW - 66, 431, lerpc(0x8b959bff, SKY, .35f + .65f * g));
-  if (target > 1) { if (ui_round(gW - 132, 448, 17, &g)) target -= 2 * (TH + BOARD + 18); tri(gW - 139, 452, gW - 125, 452, gW - 132, 442, lerpc(0x8b959bff, SKY, g)); }
-  if (target < bottom - 1) { if (ui_round(132, 448, 17, &g)) target += 2 * (TH + BOARD + 18); tri(125, 444, 139, 444, 132, 454, lerpc(0x8b959bff, SKY, g)); }
+  ui_footer();
+  ui_up_down(36, 438, true, target > 1, &target, 9);
+  ui_up_down(gW - 36, 438, false, target < bottom - 1, &target, 9);
+  static const char *const names[4] = {NULL, "Settings", "Social", "Chat"};
+  float bw = (gW - 132 - 30) / 4;
+  int hit = -1;
+  for (int i = 0; i < 4; i++) if (ui_button(66 + i * (bw + 10), 415, bw, 46, i ? names[i] : gIsChannel ? "Wii Menu" : "Leave", BT_WHITE)) hit = i;
+  if (hit == 1) account_scene_from(shop_home);
+  if (hit == 2) scene_go(social_scene);
+  if (hit == 3) scene_go(chat_scene);
+  social_badge(66 + 2 * (bw + 10) + bw - 6, 419);
   if (chosen >= 0) { scene_go(game_scene); }
-  if (any.down & B_HOME) { leave = !leave; sfx(S_CLICK); }
-  if (leave) {
-    int b = ui_dialog("HOME Menu", gIsChannel ? "Go back to the Wii Menu?" : "Leave The Arcade?", gIsChannel ? "Wii Menu" : "Leave", "Stay here", NULL);
-    if (b == 0) gQuit = true;
-    if (b == 1) leave = false;
-  }
+  if (!upd && (any.down & B_HOME || hit == 0)) { leave = !leave; sfx(S_CLICK); }
+  leaving();
 }
 
 // ---------- a game's page ----------
-static void arrow(float x, float y, bool up, bool on, float *pos, float step) {
-  float g = 0;
-  gfx_push(0, 0, 1, on ? 1 : .35f);
-  if (on) { ui_round(x, y, 17, &g); int m = ui_over(x - 17, y - 17, 34, 34); for (int i = 0; i < 4; i++) if (m >> i & 1 && pads[i].held & B_A) *pos += up ? -step : step; }
-  else { circle(x, y, 17, LINE); circle(x, y, 14, WHITE); }
-  if (up) tri(x - 7, y + 4, x + 7, y + 4, x, y - 6, lerpc(0x8b959bff, SKY, g)); else tri(x - 7, y - 4, x + 7, y - 4, x, y + 6, lerpc(0x8b959bff, SKY, g));
-  gfx_pop();
-}
 static void game_scene(void) {
   static int shown = -1, tab;
   static float pos, max;
@@ -203,7 +170,7 @@ static void game_scene(void) {
   float cw = gW > 700 ? 330 : 236, ch = cw * 9 / 16, cx = 44, cy = 92;
   float px = cx + cw + 34, pw = gW - 40 - px;
   text(FL, 32, 44, 42, AL, INK, g->title);
-  rect(40, 68, gW - 80, 2, 0xc9d0d4ff);
+  rect(40, 68, gW - 80, 2, RULE);
 
   // about, controls, updates
   static const char *const names[3] = {"About", "Controls", "Updates"};
@@ -215,40 +182,40 @@ static void game_scene(void) {
   gfx_clip(y0 + 6, y1 - 6);
   float x = px + 18, w = pw - 62, y = y0 + 26 - pos;
   if (tab == 0) {
-    y += 24 * text_wrap(FS, 18, x, y, w, 24, 30, INK, g->about);
+    y += ui_big(24) * text_wrap(FS, ui_big(18), x, y, w, ui_big(24), 30, INK, g->about);
     if (!g->play) { y += 12; y += 22 * text_wrap(FS, 16, x, y, w, 22, 4, INK2, "This one isn't on the Wii yet. You can play it on The Arcade's website."); }
   } else if (tab == 1) {
     for (int i = 0; i < 6 && g->keys[i].key; i++) { text(FM, 18, x, y, AL, INK, g->keys[i].key); y += 27 * text_wrap(FS, 17, x + 92, y, w - 92, 22, 3, INK, g->keys[i].does); y += 6; }
   } else for (int i = 0; i < g->nnews; i++) {
     const News *u = &news[g->news + i];
-    if (i) { rect(x, y - 8, w, 1, 0xd5dadeff); y += 12; }
+    if (i) { rect(x, y - 8, w, 1, RULE); y += 12; }
     text(FS, 14, x, y, AL, INK2, u->date); y += 22;
     y += 23 * text_wrap(FM, 18, x, y, w, 23, 4, INK, u->title);
     y += 2;
-    y += 21 * text_wrap(FS, 16, x, y, w, 21, 40, INK, u->text) + 12;
+    y += ui_big(21) * text_wrap(FS, ui_big(16), x, y, w, ui_big(21), 40, INK, u->text) + 12;
   }
   if (!g->nnews && tab == 2) text(FS, 17, x, y, AL, INK2, "No updates yet.");
   gfx_clip(0, GH);
   max = y + pos - y1 + 6;
   if (max < 0) max = 0;
   float want = pos;
-  if (max > 0) { arrow(px + pw - 24, y0 + 28, true, pos > 0, &want, 7); arrow(px + pw - 24, y1 - 28, false, pos < max, &want, 7); }
+  if (max > 0) { ui_up_down(px + pw - 24, y0 + 28, true, pos > 0, &want, 7); ui_up_down(px + pw - 24, y1 - 28, false, pos < max, &want, 7); }
   for (int i = 0; i < 4; i++) if (pads[i].ir) { if (pads[i].held & B_DOWN) want += 7; if (pads[i].held & B_UP) want -= 7; }
   if (any.repeat & B_PLUS) want += 120;
   if (any.repeat & B_MINUS) want -= 120;
   pos = want < 0 ? 0 : want > max ? max : want;
 
   // its picture flies over from the shelf
-  if (fly.t < 1) fly.t += .07f;
+  if (fly.t < 1) fly.t += save.still ? 1 : .07f;
   float t = fly.t > 1 ? 1 : fly.t;
   t = 1 - (1 - t) * (1 - t) * (1 - t);
-  ui_tile(fly.x + (cx - fly.x) * t, fly.y + (cy - fly.y) * t, TW + (cw - TW) * t, TH + (ch - TH) * t, &thumbs[shown], 0, 0);
+  ui_tile(fly.x + (cx - fly.x) * t, fly.y + (cy - fly.y) * t, fly.w + (cw - fly.w) * t, fly.w * 9 / 16 + (ch - fly.w * 9 / 16) * t, &thumbs[shown], 0, 0);
   textf(FS, 17, cx + 2, cy + ch + 28, AL, INK2, "%s", g->category);
   if (g->play == chess_scene && elo.known) textf(FM, 17, cx + cw, cy + ch + 28, AR, INK, "Your Elo: %d", (int)(elo.r + .5));
 
   ui_footer();
   if (ui_button(gW / 2 - 254, 414, 236, 48, "Back", BT_WHITE) || any.down & B_B) { sfx(S_BACK); scene_go(shop_home); }
-  if (ui_button(gW / 2 + 18, 414, 236, 48, g->play ? "Play" : "Coming soon", g->play ? BT_WHITE : BT_OFF)) { music(false); scene_go(g->play); }
+  if (ui_button(gW / 2 + 18, 414, 236, 48, g->play ? "Play" : "Coming soon", !g->play ? BT_OFF : gDesk ? BT_BLUE : BT_WHITE)) { music(false); scene_go(g->play); }
 }
 
 // ---------- account and settings ----------
@@ -265,32 +232,79 @@ static void account_scene(void) {
     return;
   }
   ui_background();
-  ui_header("Account and settings");
-  float x = gW / 2 - 290, w = 580;
-  bool busy = step == 3 && acc_state == AC_BUSY;
-  ui_block(step == 3);
-  ui_panel(x, 90, w, 118, 14);
-  text(FM, 20, x + 22, 116, AL, INK, "Arcade account");
-  if (signed_in()) {
-    textf(FS, 18, x + 22, 148, AL, INK, "Signed in as %s", save.name);
-    text(FS, 15, x + 22, 178, AL, INK2, "The same account as on the website.");
-    if (ui_button(x + w - 178, 128, 156, 44, "Sign out", BT_WHITE)) account_logout();
-  } else {
-    text_wrap(FS, 17, x + 22, 146, w - 230, 23, 2, INK, "Sign in with your Arcade username and password to play online and chat.");
-    if (ui_button(x + w - 178, 128, 156, 44, "Sign in", BT_WHITE)) { step = 1; name[0] = 0; kb_open("Your Arcade username", "", 16, KB_NAME); }
+  ui_header("Settings");
+  bool busy = step == 3 && acc_state == AC_BUSY, upd = update_showing();
+  static float pos, to;
+  static const char *const sizes[3] = {"Normal", "Small", "Big"};
+  const struct { const char *name, *what; u8 *v; bool no; } row[] = {      // no: the setting is kept as "off", so 0 means on
+    {"Force desktop UI", "The website's desktop look, made simpler for the TV", &save.desk, false},
+    {"Music", "The tune in the menus", &save.music, false},
+    {"Sound effects", "Clicks, moves and wins", &save.sound, false},
+    {"Bigger text", "In chats, comments and descriptions", &save.big, false},
+    {"Pointer size", "The hand on the screen", &save.ptr, false},
+    {"Animations", "Off: everything changes at once", &save.still, true},
+    {"Rumble", "A little shake when you point at something", &save.no_rumble, true},
+    {"Filter swear words", "Stars them out in the chats and on Social", &save.filter, false},
+    {"Look for updates", "Each time The Arcade starts", &save.no_updates, true}};
+  const int n = sizeof row / sizeof *row;
+  float x = gW > 700 ? gW / 2 - 320 : 40, w = gW > 700 ? 640 : gW - 92, y0 = 72, y1 = 396, h = 62, top = y0 + 14 - pos;
+  ui_block(step == 3 || upd);
+  gfx_clip(y0, y1);
+  ui_scrolled(pos);
+  ui_panel(x, top, w, 78, 14);
+  text(FM, 19, x + 20, top + 24, AL, INK, "Arcade account");
+  if (signed_in()) textf(FS, 16, x + 20, top + 52, AL, INK2, "Signed in as %s", save.name);
+  else text_wrap(FS, 15, x + 20, top + 48, w - 190, 19, 2, INK2, "Sign in to play online, chat and use Social.");
+  bool in = top + 40 > y0;
+  ui_block(step == 3 || upd || !in);
+  if (ui_button(x + w - 148, top + 18, 130, 42, signed_in() ? "Sign out" : "Sign in", signed_in() ? BT_WHITE : BT_BLUE)) {
+    if (signed_in()) account_logout(); else { step = 1; name[0] = 0; kb_open("Your Arcade username", "", 16, KB_NAME); }
   }
-  ui_panel(x, 226, w, 132, 14);
-  text(FM, 20, x + 22, 260, AL, INK, "Music");
-  text(FM, 20, x + 22, 322, AL, INK, "Sound effects");
-  rect(x + 20, 291, w - 40, 1, 0xd5dadeff);
-  if (ui_button(x + w - 138, 238, 116, 42, save.music ? "On" : "Off", save.music ? BT_BLUE : BT_WHITE)) { save.music = !save.music; music(save.music); save_write(); }
-  if (ui_button(x + w - 138, 301, 116, 42, save.sound ? "On" : "Off", save.sound ? BT_BLUE : BT_WHITE)) { save.sound = !save.sound; save_write(); }
+  top += 94;
+  ui_panel(x, top, w, n * h, 14);
+  for (int i = 0; i < n; i++) {
+    float y = top + i * h;
+    bool size = row[i].v == &save.ptr, on = size ? *row[i].v != 0 : (*row[i].v != 0) != row[i].no;
+    if (i) rect(x + 18, y, w - 36, 1, RULE);
+    text(FM, 18, x + 20, y + 22, AL, INK, row[i].name);
+    text_fit(FS, 14.5f, x + 20, y + 44, w - 170, AL, INK2, row[i].what);
+    ui_block(step == 3 || upd || y + h / 2 < y0 || y + h / 2 > y1);
+    if (ui_button(x + w - 128, y + 11, 110, 40, size ? sizes[save.ptr % 3] : on ? "On" : "Off", on ? BT_BLUE : BT_WHITE)) {
+      *row[i].v = size ? (*row[i].v + 1) % 3 : !*row[i].v;
+      if (row[i].v == &save.music) music(save.music);
+      save_write();
+    }
+  }
+  float max = 14 + 94 + n * h + 14 - (y1 - y0);
+  ui_block(step == 3 || upd);
+  ui_scrolled(0);
+  gfx_clip(0, GH);
+  for (int i = 0; i < 4 && step != 3 && !upd; i++) {
+    Pad *p = &pads[i];
+    if (p->ir) { if (p->held & B_DOWN) to += 9; if (p->held & B_UP) to -= 9; }
+    else if (p->ptr && p->y > y0 && p->y < y1) {     // the +Control Pad scrolls once the hand is near the edge
+      if (p->repeat & B_DOWN && p->y > 250 && to < max - 1) { to += h; p->repeat &= ~B_DOWN; }
+      if (p->repeat & B_UP && p->y < 200 && to > 1) { to -= h; p->repeat &= ~B_UP; }
+    }
+  }
+  if (any.repeat & B_PLUS) to += 200;
+  if (any.repeat & B_MINUS) to -= 200;
+  ui_up_down(gW - 24, y0 + 24, true, pos > 1, &to, 9); ui_up_down(gW - 24, y1 - 24, false, pos < max - 1, &to, 9);
+  to = to > max ? max : to < 0 ? 0 : to;
+  pos += (to - pos) * (save.still ? 1 : .25f);
   ui_footer();
-  if (ui_button(gW / 2 - 118, 414, 236, 48, "Back", BT_WHITE) || (step != 3 && any.down & B_B)) { sfx(S_BACK); scene_go(back_to); }
-  if (busy) { ui_dialog("Signing in", "", NULL, NULL, NULL); ui_spinner(gW / 2, GH / 2 + 32, 24, SKY); }
+  if (ui_button(gW / 2 + 18, 414, 236, 48, "Check for updates", BT_WHITE)) update_check(true);
+  if (ui_button(gW / 2 - 254, 414, 236, 48, "Back", BT_WHITE) || (step != 3 && !upd && any.down & B_B)) { sfx(S_BACK); scene_go(back_to); }
+  if (upd) update_window();
+  else if (busy) { ui_dialog("Signing in", "", NULL, NULL, NULL); ui_spinner(gW / 2, GH / 2 + 32, 24, SKY); }
   else if (step == 3) {
     if (acc_state == AC_OK) { sfx(S_WIN); step = 0; if (back_to != shop_home) scene_go(back_to); }
     else if (ui_dialog("Couldn't sign in", acc_error, "OK", NULL, NULL) == 0) step = 0;
   }
 }
 void account_scene_from(Scene b) { back_to = b; scene_go(account_scene); }
+
+// ---------- the desktop look's menu ----------
+static int page_of(Scene s) { return s == shop_home || s == game_scene ? 0 : s == chat_scene ? 1 : s == social_scene ? social_where() ? 2 : 3 : s == account_scene ? 4 : -1; }
+float menu_width(Scene s) { return !gDesk || page_of(s) < 0 ? 0 : gW > 700 ? 84 : 64; }
+void menu_draw(Scene now, float w) { desk_menu(page_of(now), w); }

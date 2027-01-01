@@ -1,7 +1,7 @@
 #pragma once
 #include "ui.h"
 typedef struct {
-  const char *title, *category, *about;
+  const char *id, *title, *category, *about;
   const u8 *thumb;               // 256 x 144
   Scene play;                    // NULL: not on the Wii yet
   int shelf, news, nnews;

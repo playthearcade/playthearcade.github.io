@@ -11,6 +11,7 @@ typedef struct {
   bool ir;              // and that's with a real Wii Remote pointer
   bool remote;          // it's a bare Wii Remote, so it can be turned sideways
   float x, y;           // where the hand is
+  float roll;           // how far the remote is twisted, in radians
   u32 down, held;
   u32 repeat;           // like down, but directions fire again while held
 } Pad;

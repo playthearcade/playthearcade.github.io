@@ -13,6 +13,7 @@ import io, os, sys
 import numpy as np
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
+import hand
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
@@ -78,31 +79,11 @@ with open(os.environ.get('ROOTS') or os.path.join(SRC, 'roots.pem'), 'rb') as f:
 open(os.path.join(OUT, 'roots.bin'), 'wb').write(pem)
 asm.append(f'.balign 32\n.globl roots_pem\nroots_pem:\n.incbin "roots.bin"\n.balign 32\n.globl roots_pem_size\nroots_pem_size: .long {len(pem)}')
 
-# the pointing hand, drawn big and shrunk
-K = 8
-hand = Image.new('RGBA', (48 * K, 64 * K))
-
-
-def hand_shape(d, grow, fill):
-    def rr(x0, y0, x1, y1, r):
-        d.rounded_rectangle([(x0 - grow) * K, (y0 - grow) * K, (x1 + grow) * K, (y1 + grow) * K], (r + grow) * K, fill=fill)
-    rr(13, 5, 21, 42, 4)      # pointing finger
-    rr(21, 21, 28, 42, 3.5)   # the three folded ones
-    rr(28, 23, 35, 42, 3.5)
-    rr(35, 26, 41, 42, 3)
-    rr(13, 32, 41, 56, 8)     # palm
-    d.line([(8 * K, 34 * K), (17 * K, 46 * K)], fill=fill, width=int((7 + grow * 2) * K))
-    for x, y in ((8, 34), (17, 46)):
-        r = 3.5 + grow
-        d.ellipse([(x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K], fill=fill)
-
-
-d = ImageDraw.Draw(hand)
-hand_shape(d, 2.4, (52, 190, 237, 255))
-hand_shape(d, 0, (255, 255, 255, 255))
-for x in (21, 28, 35):
-    d.line([(x * K, 30 * K), (x * K, 40 * K)], fill=(190, 214, 226, 255), width=K)
-tex('hand', hand.resize((48, 64), Image.LANCZOS), 'RGBA8')
+# the pointer, one for each player
+for i in range(4):
+    tex(f'hand{i + 1}', hand.hand(i + 1, os.path.join(SRC, 'fonts')), 'RGBA8')
+tex('handshade', hand.shadow(), 'I8')
+head.append('#define HAND_UNITS_W %d.0f\n#define HAND_UNITS_H %d.0f\n#define HAND_TIP_X %.1ff\n#define HAND_TIP_Y %.1ff' % (*hand.UNITS, *hand.TIP))
 
 # ---------- fonts ----------
 CHARS = [chr(c) for c in range(32, 127)] + list('’‘“”–—…×•·©é')

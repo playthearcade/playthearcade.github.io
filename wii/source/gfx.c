@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define FIFO (256 * 1024)
@@ -217,6 +218,36 @@ static void quad(float x, float y, float w, float h, Col t, Col b, float s0, flo
 void rect(float x, float y, float w, float h, Col c) { use(M_PLAIN, NULL); quad(x, y, w, h, c, c, 0, 0, 0, 0); }
 void vgrad(float x, float y, float w, float h, Col t, Col b) { use(M_PLAIN, NULL); quad(x, y, w, h, t, b, 0, 0, 0, 0); }
 
+void grad4(float x, float y, float w, float h, Col tl, Col tr, Col br, Col bl) {
+  use(M_PLAIN, NULL);
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  v(x, y, tl, 0, 0); v(x + w, y, tr, 0, 0); v(x + w, y + h, br, 0, 0); v(x, y + h, bl, 0, 0);
+  GX_End();
+}
+void gfx_snap(int n, void (*draw)(void), u8 *rgb) {
+  Mtx44 flat;
+  int size = n * n * 4;
+  u8 *b = memalign(32, size);
+  if (!b) return;
+  DCInvalidateRange(b, size);
+  guOrtho(flat, 0, rmode->efbHeight, 0, rmode->fbWidth, 0, 1);
+  GX_LoadProjectionMtx(flat, GX_ORTHOGRAPHIC);
+  draw();
+  GX_SetCopyFilter(GX_FALSE, rmode->sample_pattern, GX_FALSE, rmode->vfilter);
+  GX_SetTexCopySrc(0, 0, n, n);
+  GX_SetTexCopyDst(n, n, GX_TF_RGBA8, GX_FALSE);
+  GX_CopyTex(b, GX_FALSE);
+  GX_PixModeSync();
+  GX_DrawDone();
+  GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
+  GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
+  for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+    u8 *t = b + ((y / 4) * (n / 4) + x / 4) * 64 + ((y & 3) * 4 + (x & 3)) * 2, *o = rgb + (y * n + x) * 3;
+    o[0] = t[1]; o[1] = t[32]; o[2] = t[33];
+  }
+  free(b);
+}
+
 static Tex *disc_for(float r) {
   r *= stack[sp].s;
   for (int i = 0; i < NDISC; i++) if (r <= disc_r[i] * 1.3f) return &disc[i];
@@ -254,6 +285,21 @@ void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) {
 }
 
 void tex_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_TEX, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }
+void tex_cover(Tex *t, float x, float y, float w, float h, Col c) {
+  float have = (float)t->w / t->h, want = w / h, s = have > want ? (1 - want / have) / 2 : 0, v0 = have < want ? (1 - have / want) / 2 : 0;
+  use(M_TEX, t);
+  quad(x, y, w, h, c, c, s, v0, 1 - s, 1 - v0);
+}
+void tex_turn(Tex *t, float x, float y, float ox, float oy, float w, float h, float a, bool mask, Col c) {
+  float co = cosf(a), si = sinf(a);
+  use(mask ? M_MASK : M_TEX, t);
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  for (int i = 0; i < 4; i++) {
+    float s = i == 1 || i == 2, q = i > 1, px = s * w - ox, py = q * h - oy;
+    v(x + px * co - py * si, y + px * si + py * co, c, s, q);
+  }
+  GX_End();
+}
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_MASK, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }
 
 // ---------- text ----------
@@ -292,6 +338,7 @@ void text_fit(Font f, float px, float x, float y, float w, Align a, Col c, const
   text(f, tw > w ? px * w / tw : px, x, y, a, c, s);
 }
 
+static Align wrap_to = AL;
 static int wrap(Font f, float px, float x, float y, float w, float line, int maxl, Col c, const char *s, bool draw) {
   char b[160];
   int n = 0;
@@ -308,13 +355,16 @@ static int wrap(Font f, float px, float x, float y, float w, float line, int max
       }
     }
     memcpy(b, s, fit); b[fit] = 0;
+    // a word too long for the line is cut, between letters
+    while (fit > 1 && text_w(f, px, b) > w) { do fit--; while (fit > 1 && (s[fit] & 0xc0) == 0x80); b[fit] = 0; }
     s += fit;
     if (*s == '\n') s++;
     if (n == maxl - 1 && *s) strcat(b, "…");
-    if (draw) text(f, px, x, y + n * line, AL, c, b);
+    if (draw) text(f, px, x, y + n * line, wrap_to, c, b);
     n++;
   }
   return n;
 }
+int text_wrap_mid(Font f, float px, float x, float y, float w, float line, int maxl, Col c, const char *s) { wrap_to = AC; int n = wrap(f, px, x, y, w, line, maxl, c, s, true); wrap_to = AL; return n; }
 int text_wrap(Font f, float px, float x, float y, float w, float line, int maxl, Col c, const char *s) { return wrap(f, px, x, y, w, line, maxl, c, s, true); }
 int text_lines(Font f, float px, float w, const char *s) { return wrap(f, px, 0, 0, w, 0, 999, 0, s, false); }

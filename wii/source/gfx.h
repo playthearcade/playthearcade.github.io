@@ -26,15 +26,20 @@ Col  lerpc(Col a, Col b, float t);
 void gfx_push(float ox, float oy, float scale, float a);
 void gfx_pop(void);
 
+// draws into a square of n x n pixels on the side and reads it back as RGB. Only before anything else in the frame.
+void gfx_snap(int n, void (*draw)(void), u8 *rgb);
 void gfx_clip(float y0, float y1);                // only draw between these heights (0, GH: everywhere)
 
 void rect(float x, float y, float w, float h, Col c);
 void vgrad(float x, float y, float w, float h, Col top, Col bot);
+void grad4(float x, float y, float w, float h, Col tl, Col tr, Col br, Col bl);
 void rrect(float x, float y, float w, float h, float r, Col top, Col bot);
 void circle(float cx, float cy, float r, Col c);
 void slab(float x0, float x1, float t0, float t1, float b, Col top, Col bot);   // a column with a sloping top, for curves
 void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c);
 void tex_draw(Tex *t, float x, float y, float w, float h, Col c);
+void tex_cover(Tex *t, float x, float y, float w, float h, Col c);   // keeps its proportions: what doesn't fit is cut off
+void tex_turn(Tex *t, float x, float y, float ox, float oy, float w, float h, float a, bool mask, Col c);   // turned a radians about its point (ox, oy), which lands on (x, y)
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c);   // an I8 texture, as a stencil of colour c
 
 float text_w(Font f, float px, const char *s);
@@ -42,4 +47,5 @@ void  text(Font f, float px, float x, float y, Align a, Col c, const char *s);  
 void  textf(Font f, float px, float x, float y, Align a, Col c, const char *fmt, ...) __attribute__((format(printf, 7, 8)));
 int   text_lines(Font f, float px, float w, const char *s);          // how many lines text_wrap would need
 void  text_fit(Font f, float px, float x, float y, float w, Align a, Col c, const char *s);  // smaller if it has to be
+int   text_wrap_mid(Font f, float px, float x, float y, float w, float line, int maxlines, Col c, const char *s);  // each line centred on x
 int   text_wrap(Font f, float px, float x, float y, float w, float line, int maxlines, Col c, const char *s);

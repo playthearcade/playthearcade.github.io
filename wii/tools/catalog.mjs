@@ -34,7 +34,7 @@ SHELVES.forEach(([, cats], si) => {
       if (!h) { const i = t.indexOf('. '); h = i > 0 && i < 70 ? t.slice(0, i) : x.title + ' update'; if (i > 0 && i < 70) t = t.slice(i + 2); }
       news.push(`{${C(day(n.date))}, ${C(h)}, ${C(t)}}`);
     }
-    rows.push(`  {${C(x.title)}, ${C(x.category)}, ${C(wii ? wii[1] : x.description || x.tagline)}, thumb_${x.id.replace(/-/g, '_')}_bin, ${wii ? wii[0] : 'NULL'}, ${si}, ${first}, ${news.length - first},\n    {${(wii ? wii[2] : []).map(k => `{${C(k[0])}, ${C(k[1])}}`).join(', ') || '{0}'}}},`);
+    rows.push(`  {${C(x.id)}, ${C(x.title)}, ${C(x.category)}, ${C(wii ? wii[1] : x.description || x.tagline)}, thumb_${x.id.replace(/-/g, '_')}_bin, ${wii ? wii[0] : 'NULL'}, ${si}, ${first}, ${news.length - first},\n    {${(wii ? wii[2] : []).map(k => `{${C(k[0])}, ${C(k[1])}}`).join(', ') || '{0}'}}},`);
   }
 });
 const left = w.GAMES.length - rows.length;

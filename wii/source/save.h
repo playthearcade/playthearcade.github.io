@@ -17,6 +17,11 @@ typedef struct {
   s32 tris_best, tris_lines;
   s32 online[2][3];       // won, drawn, lost online at each
   s32 tc;                 // the chess clock last picked
+  // settings; 0 is how it comes
+  u8 desk;                // the website's desktop look instead of the Wii one
+  u8 big;                 // bigger text to read
+  u8 ptr;                 // pointer: 0 normal, 1 small, 2 big
+  u8 still, no_rumble, filter, no_updates, pad1;
 } Save;
 extern Save save;
 extern bool gIsChannel;   // started from the Wii Menu, not the Homebrew Channel

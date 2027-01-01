@@ -153,27 +153,26 @@ static void tls_close(Tls *t) {
 }
 static bool want(int r) { return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE; }
 
-static bool tls_open(Tls *t, volatile bool *quit) {
-  static u32 addr;                            // looked up once
+static bool tls_to(Tls *t, const char *host, int port, u32 *addr, volatile bool *quit) {
   t->s = -1; t->quit = quit;
-  if (!addr) {
-    struct hostent *h = net_gethostbyname(ARCADE_HOST);
+  if (!*addr) {
+    struct hostent *h = net_gethostbyname(host);
     if (!h || h->h_addrtype != AF_INET || !h->h_addr_list[0]) return false;
-    memcpy(&addr, h->h_addr_list[0], 4);
+    memcpy(addr, h->h_addr_list[0], 4);
   }
   s32 s = net_socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
   if (s < 0) return false;
   struct sockaddr_in a = {0};
   a.sin_len = 8;
   a.sin_family = AF_INET;
-  a.sin_port = htons(ARCADE_PORT);
-  a.sin_addr.s_addr = addr;
-  if (net_connect(s, (struct sockaddr *)&a, sizeof a) < 0) { net_close(s); addr = 0; return false; }
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = *addr;
+  if (net_connect(s, (struct sockaddr *)&a, sizeof a) < 0) { net_close(s); *addr = 0; return false; }
   u32 one = 1;
   net_setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
   t->s = s;
   mbedtls_ssl_init(&t->ssl);
-  if (mbedtls_ssl_setup(&t->ssl, &conf) || mbedtls_ssl_set_hostname(&t->ssl, ARCADE_HOST)) { tls_close(t); return false; }
+  if (mbedtls_ssl_setup(&t->ssl, &conf) || mbedtls_ssl_set_hostname(&t->ssl, host)) { tls_close(t); return false; }
   mbedtls_ssl_set_bio(&t->ssl, t, bio_send, bio_recv, NULL);
   u32 t0 = ms();
   for (;;) {
@@ -182,6 +181,7 @@ static bool tls_open(Tls *t, volatile bool *quit) {
     if (!want(r) || ms() - t0 > 15000 || (quit && *quit)) { SYS_Report("tls: -0x%x verify %x\n", -r, (unsigned)mbedtls_ssl_get_verify_result(&t->ssl)); tls_close(t); return false; }
   }
 }
+static bool tls_open(Tls *t, volatile bool *quit) { static u32 addr; return tls_to(t, ARCADE_HOST, ARCADE_PORT, &addr, quit); }   // (looked up once)
 static bool tls_write(Tls *t, const void *b, int n) {
   const u8 *p = b;
   u32 t0 = ms();
@@ -194,6 +194,21 @@ static bool tls_write(Tls *t, const void *b, int n) {
 }
 
 // ---------- requests ----------
+static double ahead;                          // the server's clock minus this Wii's, in milliseconds
+double net_now(void) { return time(NULL) * 1000.0 + ahead; }
+static void set_clock(const char *head) {     // from "date: fri, 01 jan 2027 09:43:00 gmt"
+  static const char mon[] = "janfebmaraprmayjunjulaugsepoctnovdec";
+  const char *d = strstr(head, "\ndate: ");
+  int day, y, h, mi, s;
+  char m[4];
+  if (!d || sscanf(d + 7, "%*3c, %d %3s %d %d:%d:%d", &day, m, &y, &h, &mi, &s) != 6) return;
+  const char *at = strstr(mon, m);
+  if (!at) return;
+  int mo = (at - mon) / 3 + 1;
+  if (mo < 3) { mo += 12; y--; }
+  double days = 365.0 * y + y / 4 - y / 100 + y / 400 + (153 * (mo - 3) + 2) / 5 + day - 719469;
+  ahead = (days * 86400 + h * 3600 + mi * 60 + s - time(NULL)) * 1000;
+}
 int http_json(const char *method, const char *path, const char *token, json_t *body, json_t **out) {
   if (out) *out = NULL;
   Tls t;
@@ -210,7 +225,7 @@ int http_json(const char *method, const char *path, const char *token, json_t *b
   if (tls_write(&t, q, n)) {
     buf = malloc(cap + 1);
     u32 t0 = ms();
-    while (ms() - t0 < 15000 && cap < 256 * 1024) {
+    while (ms() - t0 < 15000 && cap < 2048 * 1024) {
       int r = mbedtls_ssl_read(&t.ssl, (u8 *)buf + len, cap - len);
       if (r > 0) { len += r; if (len == cap) buf = realloc(buf, (cap *= 2) + 1); }
       else if (!want(r)) break;
@@ -220,6 +235,7 @@ int http_json(const char *method, const char *path, const char *token, json_t *b
     if (h && sscanf(buf, "HTTP/1.%*d %d", &status) == 1 && out) {
       *h = 0; h += 4;
       for (char *p = buf; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
+      set_clock(buf);
       if (strstr(buf, "transfer-encoding: chunked")) {
         char *r = h, *w = h;
         for (;;) {
@@ -239,11 +255,65 @@ int http_json(const char *method, const char *path, const char *token, json_t *b
   return status;
 }
 
+int http_get(const char *host, int port, const char *path, bool (*fn)(void *, const char *, int), void *arg) {
+  Tls t;
+  u32 addr = 0;
+  char q[1024], *buf;
+  int status = 0, n = snprintf(q, sizeof q, "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: TheArcade-Wii\r\nConnection: close\r\n", path, host);
+  if (n < 800 && !strcmp(host, ARCADE_HOST)) n += snprintf(q + n, sizeof q - n, "Origin: %s\r\nx-arcade-dev: %s\r\nAccept: application/json\r\n", ARCADE_ORIGIN, save.dev);
+  if (n < (int)sizeof q) n += snprintf(q + n, sizeof q - n, "\r\n");
+  if (n >= (int)sizeof q || !(buf = malloc(8193))) return 0;
+  if (!tls_to(&t, host, port, &addr, NULL)) { free(buf); return 0; }
+  int len = 0;
+  bool body = false, chunked = false, ok = tls_write(&t, q, n);
+  long left = 0;                               // of this chunk; the line with the next one's size comes at 0
+  for (u32 heard = ms(); ok && ms() - heard < 15000;) {
+    int r = mbedtls_ssl_read(&t.ssl, (u8 *)buf + len, 8192 - len);
+    if (r <= 0) { if (want(r)) continue; break; }
+    heard = ms();
+    buf[len += r] = 0;
+    char *p = buf, *end = buf + len;
+    if (!body) {
+      char *h = strstr(buf, "\r\n\r\n");
+      if (!h) { if (len == 8192) break; continue; }
+      *h = 0;
+      if (sscanf(buf, "HTTP/1.%*d %d", &status) != 1) break;
+      for (char *c = buf; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+      set_clock(buf);
+      chunked = strstr(buf, "transfer-encoding: chunked") != NULL;
+      body = true;
+      p = h + 4;
+    }
+    if (!chunked) { ok = fn(arg, p, end - p); p = end; }
+    while (ok && p < end) {
+      if (left > 0) {
+        int k = left < end - p ? left : end - p;
+        ok = fn(arg, p, k);
+        p += k; left -= k;
+      } else {                                 // "\r\n" after the last chunk, then the size in hex
+        char *s = p;
+        while (s < end && (*s == '\r' || *s == '\n')) s++;
+        char *e = memchr(s, '\n', end - s);
+        if (!e) { if (end - p > 64) ok = false; break; }
+        left = strtol(s, NULL, 16);
+        p = e + 1;
+        if (left <= 0) ok = false;             // the end
+      }
+    }
+    len = end - p;
+    memmove(buf, p, len);
+  }
+  tls_close(&t);
+  free(buf);
+  return status;
+}
+int http_stream(const char *path, bool (*fn)(void *, const char *, int), void *arg) { return http_get(ARCADE_HOST, ARCADE_PORT, path, fn, arg); }
+
 // ---------- realtime channels ----------
 typedef struct Msg { struct Msg *next; json_t *j; } Msg;
 struct Chan {
   char topic[64], key[24];
-  bool chat;
+  bool chat, live;
   char token[128];
   volatile ChanState st;
   volatile bool quit;
@@ -296,6 +366,9 @@ static bool ws_hello(Chan *c, Tls *t, u8 *buf, int *len) {
   if (c->chat) {
     snprintf(path, sizeof path, "/chat/ws?u=%.16s&n=Guest", c->key);
     snprintf(proto, sizeof proto, "Sec-WebSocket-Protocol: arcade%s%s\r\n", c->token[0] ? ", " : "", c->token);
+  } else if (c->live) {
+    snprintf(path, sizeof path, "/acct/ws");
+    snprintf(proto, sizeof proto, "Sec-WebSocket-Protocol: arcade, %s\r\n", c->token);
   } else snprintf(path, sizeof path, "/ws?topic=%s&key=%s", topic, c->key);
   int l = snprintf(q, sizeof q, "GET %s HTTP/1.1\r\nHost: %s\r\nOrigin: %s\r\nUser-Agent: TheArcade-Wii\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: %s\r\n%s\r\n",
                    path, ARCADE_HOST, ARCADE_ORIGIN, k64, proto);
@@ -333,6 +406,7 @@ static void chan_main(void *arg) {
   for (u32 t0 = ms(); state != NET_UP && !c->quit && state != NET_FAILED && ms() - t0 < 25000;) usleep(50000);
   if (state == NET_UP && !c->quit && tls_open(&t, &c->quit)) {
     if (ws_hello(c, &t, buf, &len)) {
+      if (c->live) c->st = CH_JOINED;
       u32 ping = ms(), heard = ping;
       bool ok = true;
       while (ok) {
@@ -344,7 +418,7 @@ static void chan_main(void *arg) {
           free(s);
         }
         if (c->quit) { ws_send(&t, 8, "\x03\xe8", 2); break; }
-        if (ms() - ping > 25000) { ping = ms(); ok = ok && ws_send(&t, 1, "ping", 4); }
+        if (ms() - ping > 25000) { ping = ms(); ok = ok && (c->live ? ws_send(&t, 9, "", 0) : ws_send(&t, 1, "ping", 4)); }
         if (ms() - heard > 70000) break;
         int r = mbedtls_ssl_read(&t.ssl, buf + len, cap - len);
         if (r > 0) { len += r; heard = ms(); } else if (!want(r)) break;
@@ -405,6 +479,12 @@ Chan *chan_open_chat(const char *token) {
   Chan *c = calloc(1, sizeof *c);
   c->chat = true;
   rand_id(c->key, 12);
+  snprintf(c->token, sizeof c->token, "%s", token);
+  return chan_start(c);
+}
+Chan *chan_open_live(const char *token) {
+  Chan *c = calloc(1, sizeof *c);
+  c->live = true;
   snprintf(c->token, sizeof c->token, "%s", token);
   return chan_start(c);
 }
