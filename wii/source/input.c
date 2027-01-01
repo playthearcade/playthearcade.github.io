@@ -1,0 +1,140 @@
+#include "input.h"
+#include "assets.h"
+#include "gfx.h"
+#include <string.h>
+#include <wiiuse/wpad.h>
+
+Pad pads[4], any;
+bool gQuit, gPowerOff;
+static bool sideways;
+static int rum[4], hide[4], rep[4];
+static u32 prev_gc[4];
+static Tex hand;
+
+static void on_power(void) { gQuit = gPowerOff = true; }
+static void on_remote_power(s32 chan) { gQuit = gPowerOff = true; }
+static void on_reset(u32 irq, void *ctx) { gQuit = true; }
+
+void input_init(void) {
+  PAD_Init();
+  WPAD_Init();
+  WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
+  WPAD_SetVRes(WPAD_CHAN_ALL, (int)gW, (int)GH);
+  SYS_SetPowerCallback(on_power);
+  SYS_SetResetCallback(on_reset);
+  WPAD_SetPowerButtonCallback(on_remote_power);
+  tex_load(&hand, hand_bin, hand_w, hand_h, T_RGBA8);
+  for (int i = 0; i < 4; i++) { pads[i].x = gW / 2; pads[i].y = GH / 2; hide[i] = 0; }
+}
+
+void input_sideways(bool on) { sideways = on; }
+
+static u32 map_remote(u32 w, bool side) {
+  u32 b = 0;
+  if (w & WPAD_BUTTON_A) b |= B_A;
+  if (w & WPAD_BUTTON_B) b |= B_B;
+  if (w & WPAD_BUTTON_1) b |= B_1;
+  if (w & WPAD_BUTTON_2) b |= B_2;
+  if (w & WPAD_BUTTON_PLUS) b |= B_PLUS;
+  if (w & WPAD_BUTTON_MINUS) b |= B_MINUS;
+  if (w & WPAD_BUTTON_HOME) b |= B_HOME;
+  if (w & WPAD_BUTTON_UP) b |= side ? B_LEFT : B_UP;
+  if (w & WPAD_BUTTON_DOWN) b |= side ? B_RIGHT : B_DOWN;
+  if (w & WPAD_BUTTON_LEFT) b |= side ? B_DOWN : B_LEFT;
+  if (w & WPAD_BUTTON_RIGHT) b |= side ? B_UP : B_RIGHT;
+  return b;
+}
+static u32 map_classic(u32 w) {
+  u32 b = 0;
+  if (w & WPAD_CLASSIC_BUTTON_A) b |= B_A | B_2;
+  if (w & WPAD_CLASSIC_BUTTON_B) b |= B_B | B_1;
+  if (w & (WPAD_CLASSIC_BUTTON_X | WPAD_CLASSIC_BUTTON_Y | WPAD_CLASSIC_BUTTON_FULL_L | WPAD_CLASSIC_BUTTON_FULL_R)) b |= B_MINUS;
+  if (w & WPAD_CLASSIC_BUTTON_UP) b |= B_UP;
+  if (w & WPAD_CLASSIC_BUTTON_DOWN) b |= B_DOWN;
+  if (w & WPAD_CLASSIC_BUTTON_LEFT) b |= B_LEFT;
+  if (w & WPAD_CLASSIC_BUTTON_RIGHT) b |= B_RIGHT;
+  if (w & WPAD_CLASSIC_BUTTON_PLUS) b |= B_PLUS;
+  if (w & WPAD_CLASSIC_BUTTON_MINUS) b |= B_MINUS;
+  if (w & WPAD_CLASSIC_BUTTON_HOME) b |= B_HOME;
+  return b;
+}
+static u32 map_gc(u32 w) {
+  u32 b = 0;
+  if (w & PAD_BUTTON_A) b |= B_A | B_2;
+  if (w & PAD_BUTTON_B) b |= B_B | B_1;
+  if (w & (PAD_BUTTON_X | PAD_BUTTON_Y | PAD_TRIGGER_L | PAD_TRIGGER_R)) b |= B_MINUS;
+  if (w & PAD_BUTTON_UP) b |= B_UP;
+  if (w & PAD_BUTTON_DOWN) b |= B_DOWN;
+  if (w & PAD_BUTTON_LEFT) b |= B_LEFT;
+  if (w & PAD_BUTTON_RIGHT) b |= B_RIGHT;
+  if (w & PAD_BUTTON_START) b |= B_PLUS;
+  if (w & PAD_TRIGGER_Z) b |= B_HOME;
+  return b;
+}
+
+static void move_hand(int i, float dx, float dy) {
+  Pad *p = &pads[i];
+  p->x += dx; p->y += dy;
+  if (p->x < 0) p->x = 0;
+  if (p->x > gW) p->x = gW;
+  if (p->y < 0) p->y = 0;
+  if (p->y > GH) p->y = GH;
+  p->ptr = true; hide[i] = 240;
+}
+
+void input_update(void) {
+  u32 gcs = PAD_ScanPads();
+  WPAD_ScanPads();
+  memset(&any, 0, sizeof any);
+  for (int i = 0; i < 4; i++) {
+    Pad *p = &pads[i];
+    WPADData *w = WPAD_Data(i);
+    u32 held = 0, type = 0;
+    p->on = p->remote = p->ir = false;
+    if (WPAD_Probe(i, &type) == WPAD_ERR_NONE) {
+      bool cc = type == WPAD_EXP_CLASSIC;
+      p->on = true;
+      p->remote = type != WPAD_EXP_CLASSIC;
+      held |= map_remote(w->btns_h & 0xffff, sideways && p->remote);
+      if (cc) {
+        held |= map_classic(w->btns_h & 0xffff0000);
+        struct joystick_t *j = &w->exp.classic.ljs;
+        if (j->mag > 0.2f && j->mag < 1.6f) {
+          float a = j->ang * 3.14159265f / 180;
+          move_hand(i, __builtin_sinf(a) * j->mag * 9, -__builtin_cosf(a) * j->mag * 9);
+        }
+      }
+      if (w->ir.valid) { p->x = w->ir.x; p->y = w->ir.y; p->ptr = p->ir = true; hide[i] = 12; }
+    }
+    if (gcs >> i & 1 || PAD_ButtonsHeld(i) || PAD_StickX(i) || PAD_StickY(i)) {
+      held |= map_gc(PAD_ButtonsHeld(i));
+      float sx = PAD_StickX(i) / 80.0f, sy = PAD_StickY(i) / 80.0f;
+      p->on = true;
+      if (sx * sx + sy * sy > 0.04f) move_hand(i, sx * 9, -sy * 9);
+    }
+    if (hide[i] > 0) hide[i]--; else p->ptr = false;
+    p->down = held & ~prev_gc[i];
+    p->held = held;
+    prev_gc[i] = held;
+    u32 dirs = held & (B_UP | B_DOWN | B_LEFT | B_RIGHT);
+    p->repeat = p->down;
+    if (dirs && !(p->down & dirs)) { if (++rep[i] >= 11 && (rep[i] - 11) % 3 == 0) p->repeat |= dirs; } else rep[i] = 0;
+    any.on |= p->on; any.down |= p->down; any.held |= p->held; any.repeat |= p->repeat;
+    if (rum[i] > 0 && --rum[i] == 0) WPAD_Rumble(i, 0);
+  }
+}
+
+void input_warp(int i, float x, float y) { pads[i].x = x; pads[i].y = y; pads[i].ptr = true; hide[i] = 1200; }
+
+void rumble(int i, int frames) { if (i >= 0 && i < 4 && pads[i].remote) { WPAD_Rumble(i, 1); rum[i] = frames; } }
+
+void input_draw_hands(void) {
+  static const Col tint[4] = {0xffffffff, 0xffd9d9ff, 0xdcffdcff, 0xfff6c8ff};
+  for (int i = 3; i >= 0; i--) {
+    if (!pads[i].ptr) continue;
+    float s = pads[i].held & B_A ? 0.92f : 1;
+    // the fingertip is what points
+    tex_draw(&hand, pads[i].x - 17 * s + 2, pads[i].y - 5 * s + 4, 48 * s, 64 * s, 0x00000030);
+    tex_draw(&hand, pads[i].x - 17 * s, pads[i].y - 5 * s, 48 * s, 64 * s, tint[i]);
+  }
+}

@@ -1,0 +1,26 @@
+// What the channel remembers. As a channel it's the title's own save data on the Wii (so Data Management can delete it);
+// run from the Homebrew Channel it's a file on the SD card.
+#pragma once
+#include <gctypes.h>
+#include <stdbool.h>
+
+#define SAVE_MAGIC 0x41524331u   // ARC1
+typedef struct {
+  u32 magic, size;
+  u8 music, sound, pad0[2];
+  char name[20];          // the Arcade account that's signed in
+  char token[128];
+  char dev[24];           // this Wii's random device id, like a browser's
+  s32 best2048, score2048;
+  u8 cells[16];           // 2048 in progress, as powers of two
+  u8 won, keep, level[2];   // level: the computer's, for chess and checkers
+  s32 tris_best, tris_lines;
+  s32 online[2][3];       // won, drawn, lost online at each
+  s32 tc;                 // the chess clock last picked
+} Save;
+extern Save save;
+extern bool gIsChannel;   // started from the Wii Menu, not the Homebrew Channel
+
+void save_load(void);
+void save_write(void);
+static inline bool signed_in(void) { return save.token[0] != 0; }

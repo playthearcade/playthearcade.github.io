@@ -1,0 +1,44 @@
+// 2D drawing on the Wii's GPU. The screen is always 480 units tall; gW is how wide it is (640, or 854 on a 16:9 TV).
+#pragma once
+#include <gccore.h>
+#include <stdbool.h>
+
+typedef u32 Col;                                  // 0xRRGGBBAA
+typedef struct { u16 ch, x, y, w, h; s8 xo, yo; float adv; } Glyph;
+typedef struct { GXTexObj obj; u16 w, h; } Tex;
+typedef enum { FS, FM, FL } Font;                 // small, medium, large
+typedef enum { AL, AC, AR } Align;
+typedef enum { T_I8, T_RGB565, T_RGBA8 } TexFmt;
+
+#define GH 480.0f
+extern float gW;
+extern u32 gFrame;
+
+void gfx_init(void);
+void gfx_begin(Col clear);
+void gfx_end(void);
+
+void tex_load(Tex *t, const void *data, int w, int h, TexFmt f);
+Col  alpha(Col c, float a);                       // the same colour, a times as solid
+Col  lerpc(Col a, Col b, float t);
+
+// everything after gfx_push is moved, scaled and faded until gfx_pop
+void gfx_push(float ox, float oy, float scale, float a);
+void gfx_pop(void);
+
+void gfx_clip(float y0, float y1);                // only draw between these heights (0, GH: everywhere)
+
+void rect(float x, float y, float w, float h, Col c);
+void vgrad(float x, float y, float w, float h, Col top, Col bot);
+void rrect(float x, float y, float w, float h, float r, Col top, Col bot);
+void circle(float cx, float cy, float r, Col c);
+void slab(float x0, float x1, float t0, float t1, float b, Col top, Col bot);   // a column with a sloping top, for curves
+void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c);
+void tex_draw(Tex *t, float x, float y, float w, float h, Col c);
+void mask_draw(Tex *t, float x, float y, float w, float h, Col c);   // an I8 texture, as a stencil of colour c
+
+float text_w(Font f, float px, const char *s);
+void  text(Font f, float px, float x, float y, Align a, Col c, const char *s);   // y is the middle of the line
+void  textf(Font f, float px, float x, float y, Align a, Col c, const char *fmt, ...) __attribute__((format(printf, 7, 8)));
+int   text_lines(Font f, float px, float w, const char *s);          // how many lines text_wrap would need
+int   text_wrap(Font f, float px, float x, float y, float w, float line, int maxlines, Col c, const char *s);

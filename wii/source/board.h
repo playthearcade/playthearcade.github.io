@@ -1,0 +1,5 @@
+#pragma once
+void chess_scene(void);
+void checkers_scene(void);
+void tris_scene(void);
+void g2048_scene(void);

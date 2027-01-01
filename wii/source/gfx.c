@@ -1,0 +1,315 @@
+#include "gfx.h"
+#include "assets.h"
+#include <malloc.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#define FIFO (256 * 1024)
+
+float gW = 640;
+u32 gFrame;
+static GXRModeObj *rmode;
+static void *fb[2];
+static int cur;
+static Mtx44 proj;
+
+static struct { float ox, oy, s, a; } stack[8] = {{0, 0, 1, 1}};
+static int sp;
+
+// ---------- circles, for every rounded corner ----------
+#define NDISC 4
+static const int disc_r[NDISC] = {8, 16, 32, 64};
+static Tex disc[NDISC];
+
+static void make_discs(void) {
+  for (int i = 0; i < NDISC; i++) {
+    int n = disc_r[i] * 2;
+    u8 *d = memalign(32, n * n);
+    for (int y = 0; y < n; y++)
+      for (int x = 0; x < n; x++) {
+        float dx = x + 0.5f - disc_r[i], dy = y + 0.5f - disc_r[i];
+        float v = disc_r[i] - sqrtf(dx * dx + dy * dy);
+        v = v < 0 ? 0 : v > 1 ? 1 : v;
+        d[(y / 4) * (n / 8) * 32 + (x / 8) * 32 + (y & 3) * 8 + (x & 7)] = (u8)(v * 255);   // 8x4 tiles
+      }
+    DCFlushRange(d, n * n);
+    tex_load(&disc[i], d, n, n, T_I8);
+  }
+}
+
+// ---------- fonts ----------
+static struct { Tex t; const Glyph *g; int n; float px, asc, line; s16 idx[256]; } fonts[3];
+
+static void font_load(Font f, const void *d, int w, int h, const Glyph *g, int n, float px, float asc, float line) {
+  tex_load(&fonts[f].t, d, w, h, T_I8);
+  fonts[f].g = g; fonts[f].n = n; fonts[f].px = px; fonts[f].asc = asc; fonts[f].line = line;
+  for (int i = 0; i < 256; i++) fonts[f].idx[i] = -1;
+  for (int i = 0; i < n; i++) if (g[i].ch < 256) fonts[f].idx[g[i].ch] = i;
+}
+
+static int utf8(const char **p) {
+  const u8 *s = (const u8 *)*p;
+  int c = *s, n = 1;
+  if (c >= 0xf0) { c &= 7; n = 4; } else if (c >= 0xe0) { c &= 15; n = 3; } else if (c >= 0xc0) { c &= 31; n = 2; }
+  for (int i = 1; i < n; i++) { if ((s[i] & 0xc0) != 0x80) { n = i; break; } c = c << 6 | (s[i] & 63); }
+  *p += n;
+  return c;
+}
+
+static const Glyph *glyph(Font f, int c) {
+  if (c < 256) { int i = fonts[f].idx[c]; return &fonts[f].g[i >= 0 ? i : fonts[f].idx['?']]; }
+  for (int i = fonts[f].n - 1; i >= 0 && fonts[f].g[i].ch >= 256; i--) if (fonts[f].g[i].ch == c) return &fonts[f].g[i];
+  return &fonts[f].g[fonts[f].idx['?']];
+}
+
+// ---------- set-up ----------
+void gfx_init(void) {
+  VIDEO_Init();
+  rmode = VIDEO_GetPreferredMode(NULL);
+  if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) { gW = 854; }
+  // fill the width of the TV: the usual 640 is a little narrow
+  rmode->viWidth = 704;
+  rmode->viXOrigin = (VI_MAX_WIDTH_NTSC - 704) / 2;
+  for (int i = 0; i < 2; i++) fb[i] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(rmode));
+  VIDEO_Configure(rmode);
+  for (int i = 0; i < 2; i++) VIDEO_ClearFrameBuffer(rmode, fb[i], COLOR_WHITE);
+  VIDEO_SetNextFramebuffer(fb[0]);
+  VIDEO_SetBlack(false);
+  VIDEO_Flush();
+  VIDEO_WaitVSync();
+  if (rmode->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
+
+  void *fifo = memalign(32, FIFO);
+  memset(fifo, 0, FIFO);
+  GX_Init(fifo, FIFO);
+  GX_SetViewport(0, 0, rmode->fbWidth, rmode->efbHeight, 0, 1);
+  f32 ys = GX_GetYScaleFactor(rmode->efbHeight, rmode->xfbHeight);
+  u32 xh = GX_SetDispCopyYScale(ys);
+  GX_SetScissor(0, 0, rmode->fbWidth, rmode->efbHeight);
+  GX_SetDispCopySrc(0, 0, rmode->fbWidth, rmode->efbHeight);
+  GX_SetDispCopyDst(rmode->fbWidth, xh);
+  GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
+  GX_SetFieldMode(rmode->field_rendering, rmode->viHeight == 2 * rmode->xfbHeight ? GX_ENABLE : GX_DISABLE);
+  GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
+  GX_SetCullMode(GX_CULL_NONE);
+  GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+  GX_SetDispCopyGamma(GX_GM_1_0);
+  GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+  GX_SetAlphaUpdate(GX_FALSE);
+  GX_SetColorUpdate(GX_TRUE);
+
+  GX_ClearVtxDesc();
+  GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+  GX_SetNumChans(1);
+  GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+  GX_SetNumTexGens(1);
+  GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+  GX_SetNumTevStages(1);
+  GX_InvVtxCache();
+  GX_InvalidateTexAll();
+  guOrtho(proj, 0, GH, 0, gW, 0, 1);
+
+  make_discs();
+#define FONT(F, n) font_load(F, n##_bin, n##_w, n##_h, n##_glyphs, n##_count, n##_px, n##_asc, n##_line)
+  FONT(FS, font_s); FONT(FM, font_m); FONT(FL, font_l);
+}
+
+// how a pixel gets its colour: plain, stencilled by a texture, or the texture itself
+enum { M_NONE, M_PLAIN, M_MASK, M_TEX };
+static int mode;
+static Tex *bound;
+
+static void use(int m, Tex *t) {
+  if (mode != m) {
+    mode = m;
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, m == M_PLAIN ? GX_TEXMAP_NULL : GX_TEXMAP0, GX_COLOR0A0);
+    if (m == M_PLAIN) GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    else if (m == M_TEX) GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+    else {
+      GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+      GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_TEXA, GX_CA_ZERO);
+      GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+      GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    }
+  }
+  if (t && bound != t) { bound = t; GX_LoadTexObj(&t->obj, GX_TEXMAP0); }
+}
+
+void gfx_begin(Col c) {
+  GX_SetCopyClear((GXColor){c >> 24, c >> 16, c >> 8, 255}, GX_MAX_Z24);
+  GX_InvVtxCache();
+  GX_InvalidateTexAll();
+  GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
+  Mtx m;
+  guMtxIdentity(m);
+  GX_LoadPosMtxImm(m, GX_PNMTX0);
+  GX_SetCurrentMtx(GX_PNMTX0);
+  mode = M_NONE; bound = NULL; sp = 0;
+  rect(0, 0, gW, GH, c);      // the copy clears for the NEXT frame, so paint this one
+}
+
+void gfx_end(void) {
+  GX_DrawDone();
+  GX_SetColorUpdate(GX_TRUE);
+  GX_CopyDisp(fb[cur ^ 1], GX_TRUE);
+  GX_Flush();
+  cur ^= 1;
+  VIDEO_SetNextFramebuffer(fb[cur]);
+  VIDEO_Flush();
+  VIDEO_WaitVSync();
+  gFrame++;
+}
+
+void tex_load(Tex *t, const void *data, int w, int h, TexFmt f) {
+  static const u8 fmt[] = {GX_TF_I8, GX_TF_RGB565, GX_TF_RGBA8};
+  t->w = w; t->h = h;
+  GX_InitTexObj(&t->obj, (void *)data, w, h, fmt[f], GX_CLAMP, GX_CLAMP, GX_FALSE);
+  GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
+}
+
+Col alpha(Col c, float a) {
+  float v = (c & 255) * a;
+  return (c & ~255u) | (u32)(v < 0 ? 0 : v > 255 ? 255 : v);
+}
+Col lerpc(Col a, Col b, float t) {
+  Col o = 0;
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  for (int s = 0; s < 32; s += 8) { float x = a >> s & 255, y = b >> s & 255; o |= (u32)(x + (y - x) * t) << s; }
+  return o;
+}
+
+void gfx_push(float ox, float oy, float s, float a) {
+  if (sp >= 7) return;
+  stack[sp + 1].ox = stack[sp].ox + ox * stack[sp].s;
+  stack[sp + 1].oy = stack[sp].oy + oy * stack[sp].s;
+  stack[sp + 1].s = stack[sp].s * s;
+  stack[sp + 1].a = stack[sp].a * a;
+  sp++;
+}
+void gfx_pop(void) { if (sp) sp--; }
+
+void gfx_clip(float y0, float y1) {
+  float k = rmode->efbHeight / GH;
+  if (y0 < 0) y0 = 0;
+  GX_SetScissor(0, y0 * k, rmode->fbWidth, (y1 - y0) * k);
+}
+
+// ---------- shapes ----------
+static inline void v(float x, float y, Col c, float s, float t) {
+  GX_Position2f32(stack[sp].ox + x * stack[sp].s, stack[sp].oy + y * stack[sp].s);
+  GX_Color1u32(stack[sp].a < 1 ? alpha(c, stack[sp].a) : c);
+  GX_TexCoord2f32(s, t);
+}
+static void quad(float x, float y, float w, float h, Col t, Col b, float s0, float t0, float s1, float t1) {
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  v(x, y, t, s0, t0); v(x + w, y, t, s1, t0); v(x + w, y + h, b, s1, t1); v(x, y + h, b, s0, t1);
+  GX_End();
+}
+
+void rect(float x, float y, float w, float h, Col c) { use(M_PLAIN, NULL); quad(x, y, w, h, c, c, 0, 0, 0, 0); }
+void vgrad(float x, float y, float w, float h, Col t, Col b) { use(M_PLAIN, NULL); quad(x, y, w, h, t, b, 0, 0, 0, 0); }
+
+static Tex *disc_for(float r) {
+  r *= stack[sp].s;
+  for (int i = 0; i < NDISC; i++) if (r <= disc_r[i] * 1.3f) return &disc[i];
+  return &disc[NDISC - 1];
+}
+void circle(float cx, float cy, float r, Col c) { use(M_MASK, disc_for(r)); quad(cx - r, cy - r, r * 2, r * 2, c, c, 0, 0, 1, 1); }
+
+void rrect(float x, float y, float w, float h, float r, Col t, Col b) {
+  if (r > w / 2) r = w / 2;
+  if (r > h / 2) r = h / 2;
+  Col a = lerpc(t, b, r / h), d = lerpc(t, b, 1 - r / h);
+  use(M_MASK, disc_for(r));
+  quad(x, y, r, r, t, a, 0, 0, .5f, .5f);
+  quad(x + w - r, y, r, r, t, a, .5f, 0, 1, .5f);
+  quad(x, y + h - r, r, r, d, b, 0, .5f, .5f, 1);
+  quad(x + w - r, y + h - r, r, r, d, b, .5f, .5f, 1, 1);
+  use(M_PLAIN, NULL);
+  quad(x + r, y, w - 2 * r, r, t, a, 0, 0, 0, 0);
+  quad(x, y + r, w, h - 2 * r, a, d, 0, 0, 0, 0);
+  quad(x + r, y + h - r, w - 2 * r, r, d, b, 0, 0, 0, 0);
+}
+
+void slab(float x0, float x1, float t0, float t1, float b, Col ct, Col cb) {
+  use(M_PLAIN, NULL);
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  v(x0, t0, ct, 0, 0); v(x1, t1, ct, 0, 0); v(x1, b, cb, 0, 0); v(x0, b, cb, 0, 0);
+  GX_End();
+}
+
+void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) {
+  use(M_PLAIN, NULL);
+  GX_Begin(GX_TRIANGLES, GX_VTXFMT0, 3);
+  v(x0, y0, c, 0, 0); v(x1, y1, c, 0, 0); v(x2, y2, c, 0, 0);
+  GX_End();
+}
+
+void tex_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_TEX, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }
+void mask_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_MASK, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }
+
+// ---------- text ----------
+float text_w(Font f, float px, const char *s) {
+  float w = 0;
+  while (*s) w += glyph(f, utf8(&s))->adv;
+  return w * px / fonts[f].px;
+}
+
+void text(Font f, float px, float x, float y, Align a, Col c, const char *s) {
+  float k = px / fonts[f].px;
+  if (a != AL) x -= text_w(f, px, s) * (a == AC ? .5f : 1);
+  y -= fonts[f].line * k * .5f;
+  Tex *t = &fonts[f].t;
+  use(M_MASK, t);
+  while (*s) {
+    const Glyph *g = glyph(f, utf8(&s));
+    // one spare texel all round keeps the edges soft
+    if (g->w) quad(x + (g->xo - 1) * k, y + (g->yo - 1) * k, (g->w + 2) * k, (g->h + 2) * k, c, c,
+                   (float)(g->x - 1) / t->w, (float)(g->y - 1) / t->h, (float)(g->x + g->w + 1) / t->w, (float)(g->y + g->h + 1) / t->h);
+    x += g->adv * k;
+  }
+}
+
+void textf(Font f, float px, float x, float y, Align a, Col c, const char *fmt, ...) {
+  char b[256];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(b, sizeof b, fmt, ap);
+  va_end(ap);
+  text(f, px, x, y, a, c, b);
+}
+
+static int wrap(Font f, float px, float x, float y, float w, float line, int maxl, Col c, const char *s, bool draw) {
+  char b[160];
+  int n = 0;
+  while (*s && n < maxl) {
+    while (*s == ' ') s++;
+    int fit = 0, i = 0;
+    for (;; i++) {
+      if (s[i] == ' ' || !s[i] || s[i] == '\n') {
+        int l = i < (int)sizeof b - 4 ? i : (int)sizeof b - 4;
+        memcpy(b, s, l); b[l] = 0;
+        if (fit && text_w(f, px, b) > w) break;
+        fit = l;
+        if (!s[i] || s[i] == '\n' || l < i) break;
+      }
+    }
+    memcpy(b, s, fit); b[fit] = 0;
+    s += fit;
+    if (*s == '\n') s++;
+    if (n == maxl - 1 && *s) strcat(b, "…");
+    if (draw) text(f, px, x, y + n * line, AL, c, b);
+    n++;
+  }
+  return n;
+}
+int text_wrap(Font f, float px, float x, float y, float w, float line, int maxl, Col c, const char *s) { return wrap(f, px, x, y, w, line, maxl, c, s, true); }
+int text_lines(Font f, float px, float w, const char *s) { return wrap(f, px, 0, 0, w, 0, 999, 0, s, false); }
