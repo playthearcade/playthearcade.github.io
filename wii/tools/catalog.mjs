@@ -19,10 +19,12 @@ const WII = {
     [['A', 'Press a key'], ['B', 'Delete'], ['-', 'Space'], ['+', 'Send your answer'], ['+ Pad', 'Move between the keys'], ['2+ remotes', 'Dive on one Wii, each with your own keys']]],
   uno: ['uno_scene', 'The classic card game for 2 to 10 players. Match the pile by colour, number or symbol, play action cards, and call UNO on your last card. Play Classic, No Mercy or Flip against bots, or online with friends on the website and other Wiis.',
     [['A', 'Play a card, or draw from the pile'], ['B', 'Draw when nothing matches'], ['1', 'Call UNO!'], ['-', 'Sort your cards'], ['+ Pad', 'Move along your cards'], ['+', 'Menu']]],
+  'snake-rush': ['snake_scene', 'Snake with ten modes: borderless, portals, poison, growing walls, night and more, or your own mix of rules. A daily challenge with star goals, the same one as on the website. Play bots, up to four on this Wii, or online with up to six snakes on one board, on the website and other Wiis.',
+    [['+ Pad', 'Steer, with the remote sideways'], ['Stick', 'Steer with a Nunchuk or other controller'], ['+', 'Pause'], ['HOME', 'Leave'], ['2+ remotes', 'Versus: a snake each, on one board']]],
   2048: ['g2048_scene', 'Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.',
     [['+ Pad', 'Slide every tile'], ['Hold A', 'Flick the Wii Remote to slide']]],
 };
-const ORDER = ['uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
+const ORDER = ['snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
 const SHELVES = [['Ready to play', null], ['Board & puzzle', ['Board', 'Puzzle', 'Card', 'Strategy', 'Casino']], ['Racing & sports', ['Racing', 'Driving', 'Sports']],
   ['Action', ['Shooter', 'Action', 'Survival', 'Thriller', 'Platformer', 'Arcade']], ['Build & explore', ['Sandbox']]];
 let news = [], rows = [];

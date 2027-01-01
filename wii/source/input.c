@@ -146,6 +146,7 @@ void input_update(void) {
       if (p->rx * p->rx + p->ry * p->ry < .05f) p->rx = p->ry = 0;
     }
 #ifdef TRACE
+    if (i && PAD_ButtonsHeld(i) & PAD_BUTTON_X) { p->on = false; held = 0; }      // for tests: this remote is off while X is held
     if (i && p->on && !p->remote) {             // for tests in an emulator: a GameCube controller stands in for another Wii Remote, its stick pointing
       extern u32 gFrame;
       p->remote = p->ir = p->ptr = true; p->stick = false; hide[i] = 12;

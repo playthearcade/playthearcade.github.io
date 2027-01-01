@@ -6,7 +6,7 @@
 typedef u32 Col;                                  // 0xRRGGBBAA
 typedef struct { u16 ch, x, y, w, h; s8 xo, yo; float adv; } Glyph;
 typedef struct { GXTexObj obj; u16 w, h; } Tex;
-typedef enum { FS, FM, FL } Font;                 // small, medium, large
+typedef enum { FS, FM, FL, FX, FY } Font;         // small, medium, large, and two of a game's own (see font_pack)
 typedef enum { AL, AC, AR } Align;
 typedef enum { T_I8, T_RGB565, T_RGBA8, T_IA8 = 5 } TexFmt;
 
@@ -28,6 +28,7 @@ void gfx_pop(void);
 
 // draws into a square of n x n pixels on the side and reads it back as RGB. Only before anything else in the frame.
 void gfx_snap(int n, void (*draw)(void), u8 *rgb);
+void gfx_once(bool on);                           // what's drawn while this is on covers each spot once, however much of it overlaps: for see-through shapes made of several pieces
 void gfx_clip(float y0, float y1);                // only draw between these heights (0, GH: everywhere)
 
 void rect(float x, float y, float w, float h, Col c);
@@ -42,9 +43,12 @@ void tex_cover(Tex *t, float x, float y, float w, float h, Col c);   // keeps it
 void tex_turn(Tex *t, float x, float y, float ox, float oy, float w, float h, float a, bool mask, Col c);   // turned a radians about its point (ox, oy), which lands on (x, y)
 void tex_part(Tex *t, float p[4][2], float s0, float t0, float s1, float t1, Col c);     // part of a picture (0 to 1), onto these four corners
 void tex_duo(Tex *t, float p[4][2], Col dark, Col light);      // a T_IA8 picture in two colours: one for its black, one for its white
+void stroke(const float (*p)[2], int n, float w, Col c, const Col *each);     // a thick line with round ends and corners; each: a colour for every point's part of it
 void tri3(const float p[3][2], const Col c[3]);               // a triangle with a colour at each corner
+void mask_part(Tex *t, float x, float y, float w, float h, float s0, float t0, float s1, float t1, Col c);   // part of one (0 to 1)
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c);   // an I8 texture, as a stencil of colour c
 
+void font_pack(Font f, const Tex *t, const void *glyphs);     // FX or FY becomes this font from a game's pack
 float text_w(Font f, float px, const char *s);
 void  text(Font f, float px, float x, float y, Align a, Col c, const char *s);   // y is the middle of the line
 void  textf(Font f, float px, float x, float y, Align a, Col c, const char *fmt, ...) __attribute__((format(printf, 7, 8)));

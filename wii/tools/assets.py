@@ -94,8 +94,10 @@ head.append('#define HAND_UNITS_W %d.0f\n#define HAND_UNITS_H %d.0f\n#define HAN
 
 # ---------- fonts ----------
 CHARS = [chr(c) for c in range(32, 127)] + list('’‘“”–—…×•·©') + [chr(c) for c in range(0xa1, 0x100) if c not in (0xa9, 0xad, 0xb7, 0xd7)] + list('ıŒœ⁄')
-for name, weight, px in (('font_s', 500, 20), ('font_m', 700, 30), ('font_l', 800, 52)):
-    f = TTFont(os.path.join(SRC, 'fonts', f'm-plus-rounded-1c-latin-{weight}-normal.woff'))
+
+
+def atlas(path, px):
+    f = TTFont(path)
     cmap = f.getBestCmap()
     f.flavor = None
     buf = io.BytesIO()
@@ -116,11 +118,15 @@ for name, weight, px in (('font_s', 500, 20), ('font_m', 700, 30), ('font_l', 80
             dr.text((x - l, y - t), c, 255, font=font)
         glyphs.append((ord(c), x, y, w, h, l, t, font.getlength(c)))
         x, row = x + w + 3, max(row, h)
-    H = (y + row + 2 + 3) // 4 * 4
-    tex(name, page.crop((0, 0, W, H)), 'I8')
+    return page.crop((0, 0, W, (y + row + 2 + 3) // 4 * 4)), sorted(glyphs), asc, asc + desc
+
+
+for name, weight, px in (('font_s', 500, 20), ('font_m', 700, 30), ('font_l', 800, 52)):
+    page, glyphs, asc, line = atlas(os.path.join(SRC, 'fonts', f'm-plus-rounded-1c-latin-{weight}-normal.woff'), px)
+    tex(name, page, 'I8')
     head.append(f'static const Glyph {name}_glyphs[] = {{')
-    head += ['  {%d,%d,%d,%d,%d,%d,%d,%.2ff},' % g for g in sorted(glyphs)]
-    head.append(f'}};\n#define {name}_count {len(glyphs)}\n#define {name}_px {px}\n#define {name}_line {asc + desc}\n#define {name}_asc {asc}')
+    head += ['  {%d,%d,%d,%d,%d,%d,%d,%.2ff},' % g for g in glyphs]
+    head.append(f'}};\n#define {name}_count {len(glyphs)}\n#define {name}_px {px}\n#define {name}_line {line}\n#define {name}_asc {asc}')
 
 # ---------- sound ----------
 RATE = 32000
@@ -294,6 +300,11 @@ for g in sorted(os.listdir(PACKS)):
             tw, th = (8, 4) if kind == 0 else (4, 4)
             assert img.width % tw == 0 and img.height % th == 0 and max(img.size) <= 1024, (g, f, img.size)
             items.append((n, img.width, img.height, kind, (i8, rgb565, rgba8, None, None, ia8)[kind](img)))
+        elif ext == '.woff':                       # name.40.woff: a font of the game's own, 40 pixels tall
+            n, px = n.rsplit('.', 1)
+            page, glyphs, asc, line = atlas(full, int(px))
+            items.append((n, page.width, page.height, 0, i8(page)))
+            items.append((n + '.g', 0, 0, 3, struct.pack('>4f', float(px), asc, line, len(glyphs)) + b''.join(struct.pack('>5H2bf', *g) for g in glyphs)))
         elif f == 'sounds.json':
             items += [(k, 0, 0, 4, webaudio(v)) for k, v in json.load(open(full)).items()]
         else:

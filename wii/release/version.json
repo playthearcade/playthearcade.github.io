@@ -1,15 +1,15 @@
 {
- "version": 6,
- "build": 8,
- "notes": "UNO! is here. See who's online, play Chess and Checkers with a Wii Remote each, dive with up to four in Krill Dive, and look up earlier days on its leaderboard.",
+ "version": 7,
+ "build": 9,
+ "notes": "Snake Rush is here: ten modes, a daily challenge, bots, up to four Wii Remotes on one board, and online games with people on the website.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 9608448,
-  "sha256": "0f8fed02856c3bc6b86651fa428da7aa755b20476753ff656c0db4a8e6b07c31"
+  "size": 9985024,
+  "sha256": "8cdd95caa79bd1afe65d73585143ce8a61d69c3b538d952537677994b011aad7"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 8668480,
-  "sha256": "830b99da8d1fa6eca167d76453247da4b024dc18c2deaa66bd1f0622cc5b8d9a"
+  "size": 9045024,
+  "sha256": "cb63b2d00de72d81c590ff3242dbfc8068e86819b5e2b422f9e7bcb9c45e3f75"
  }
 }

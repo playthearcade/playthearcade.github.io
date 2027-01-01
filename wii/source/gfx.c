@@ -41,13 +41,20 @@ static void make_discs(void) {
 }
 
 // ---------- fonts ----------
-static struct { Tex t; const Glyph *g; int n; float px, asc, line; s16 idx[256]; } fonts[3];
+static struct { Tex t; const Glyph *g; int n; float px, asc, line; s16 idx[256]; } fonts[5];
 
 static void font_load(Font f, const void *d, int w, int h, const Glyph *g, int n, float px, float asc, float line) {
   tex_load(&fonts[f].t, d, w, h, T_I8);
   fonts[f].g = g; fonts[f].n = n; fonts[f].px = px; fonts[f].asc = asc; fonts[f].line = line;
   for (int i = 0; i < 256; i++) fonts[f].idx[i] = -1;
   for (int i = 0; i < n; i++) if (g[i].ch < 256) fonts[f].idx[g[i].ch] = i;
+}
+
+void font_pack(Font f, const Tex *t, const void *b) {
+  const float *h = b;
+  if (!b) { fonts[f] = fonts[f == FX ? FL : FM]; return; }
+  font_load(f, NULL, 4, 4, (const Glyph *)(h + 4), (int)h[3], h[0], h[1], h[2]);
+  fonts[f].t = *t;
 }
 
 static int utf8(const char **p) {
@@ -145,6 +152,16 @@ static void use(int m, Tex *t) {
   if (t && bound != t) { bound = t; GX_LoadTexObj(&t->obj, GX_TEXMAP0); }
 }
 
+static float depth;
+void gfx_once(bool on) {                         // each time a little nearer: the first thing drawn on a spot keeps the rest off it
+  Mtx m;
+  guMtxIdentity(m);
+  if (on) m[2][3] = -1 + (depth += 1 / 2048.0f);
+  GX_LoadPosMtxImm(m, GX_PNMTX0);
+  GX_SetZCompLoc(on ? GX_FALSE : GX_TRUE);
+  GX_SetAlphaCompare(on ? GX_GREATER : GX_ALWAYS, on ? 4 : 0, GX_AOP_AND, GX_ALWAYS, 0);
+  if (on) GX_SetZMode(GX_TRUE, GX_LESS, GX_TRUE); else GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+}
 void gfx_begin(Col c) {
   GX_SetCopyClear((GXColor){c >> 24, c >> 16, c >> 8, 255}, GX_MAX_Z24);
   GX_InvVtxCache();
@@ -154,14 +171,16 @@ void gfx_begin(Col c) {
   guMtxIdentity(m);
   GX_LoadPosMtxImm(m, GX_PNMTX0);
   GX_SetCurrentMtx(GX_PNMTX0);
-  mode = M_NONE; bound = NULL; sp = 0;
+  mode = M_NONE; bound = NULL; sp = 0; depth = 0;
   rect(0, 0, gW, GH, c);      // the copy clears for the NEXT frame, so paint this one
 }
 
 void gfx_end(void) {
   GX_DrawDone();
   GX_SetColorUpdate(GX_TRUE);
+  GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);      // so the copy clears the depths too
   GX_CopyDisp(fb[cur ^ 1], GX_TRUE);
+  GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
   GX_Flush();
   cur ^= 1;
   VIDEO_SetNextFramebuffer(fb[cur]);
@@ -272,6 +291,41 @@ void rrect(float x, float y, float w, float h, float r, Col t, Col b) {
   quad(x + r, y + h - r, w - 2 * r, r, d, b, 0, 0, 0, 0);
 }
 
+void stroke(const float (*p)[2], int n, float w, Col c, const Col *each) {
+  static u16 at[4200];                           // the corners: what's between them is straight
+  int k = 0;
+  if (n > 4200) n = 4200;
+  for (int i = 0; i < n; i++) {
+    if (k > 1 && !each) {
+      const float *a = p[at[k - 2]], *b = p[at[k - 1]], ux = b[0] - a[0], uy = b[1] - a[1], vx = p[i][0] - b[0], vy = p[i][1] - b[1];
+      if (fabsf(ux * vy - uy * vx) < .02f * (fabsf(ux) + fabsf(uy)) && ux * vx + uy * vy >= 0) k--;
+    }
+    at[k++] = i;
+  }
+  if (!n) return;
+  w /= 2;
+  if (k > 1) {
+    use(M_PLAIN, NULL);
+    GX_Begin(GX_QUADS, GX_VTXFMT0, (k - 1) * 4);
+    for (int i = 0; i + 1 < k; i++) {
+      const float *a = p[at[i]], *b = p[at[i + 1]];
+      float dx = b[0] - a[0], dy = b[1] - a[1], l = sqrtf(dx * dx + dy * dy);
+      if (l < 1e-4f) dx = dy = 0; else { dx *= w / l; dy *= w / l; }
+      Col q = each ? each[i] : c;
+      v(a[0] - dy, a[1] + dx, q, 0, 0); v(a[0] + dy, a[1] - dx, q, 0, 0); v(b[0] + dy, b[1] - dx, q, 0, 0); v(b[0] - dy, b[1] + dx, q, 0, 0);
+    }
+    GX_End();
+  }
+  use(M_MASK, disc_for(w));
+  GX_Begin(GX_QUADS, GX_VTXFMT0, k * 4);
+  for (int i = 0; i < k; i++) {
+    float x = p[at[i]][0], y = p[at[i]][1];
+    Col q = each ? each[i] : c;
+    v(x - w, y - w, q, 0, 0); v(x + w, y - w, q, 1, 0); v(x + w, y + w, q, 1, 1); v(x - w, y + w, q, 0, 1);
+  }
+  GX_End();
+}
+
 void slab(float x0, float x1, float t0, float t1, float b, Col ct, Col cb) {
   use(M_PLAIN, NULL);
   GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
@@ -322,6 +376,8 @@ void tri3(const float p[3][2], const Col c[3]) {
   GX_End();
 }
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c) { use(M_MASK, t); quad(x, y, w, h, c, c, 0, 0, 1, 1); }
+
+void mask_part(Tex *t, float x, float y, float w, float h, float s0, float t0, float s1, float t1, Col c) { use(M_MASK, t); quad(x, y, w, h, c, c, s0, t0, s1, t1); }
 
 // ---------- text ----------
 float text_w(Font f, float px, const char *s) {

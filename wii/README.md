@@ -1,6 +1,6 @@
 # The Arcade for Wii
 
-The Arcade as a Wii channel: shelves of games, with Chess, Checkers and UNO! playable online against people on the website,
+The Arcade as a Wii channel: shelves of games, with Chess, Checkers, UNO! and Snake Rush playable online against people on the website,
 Krill Dive with the website's own daily dive, leaderboard (earlier days too) and lobbies, Blocktris, 2048, Social with friends and private
 messages, and the Global chat. Native C for the Wii; it talks to the same Cloudflare server as the website.
 
@@ -10,8 +10,8 @@ Players page shows "Playing Chess" and so on for someone on a Wii. The games' up
 ## Several Wii Remotes
 
 With a second remote connected, Chess and Checkers give each one a side: only that remote can move its pieces, and the board turns
-round for each go. Krill Dive has a mode for two to four remotes, each with its own keys on its own part of the screen. These are
-only on the Wii.
+round for each go. Krill Dive has a mode for two to four remotes, each with its own keys on its own part of the screen. Snake Rush's
+Versus puts up to four remotes on one board, with bots to make six. These are only on the Wii.
 
 Social is the website's, without calls and screen sharing. Videos show their picture and voice notes their length; they
 play on the website. Posts written on the Wii are text. Uploading pictures and making group chats is done on the website.
@@ -36,6 +36,7 @@ play on the website. Posts written on the Wii are text. Uploading pictures and m
 
 Point and press A, or use the +Control Pad. Classic and GameCube controllers work too. Hold B and move, or press + and −,
 to scroll the shelves. HOME leaves. Blocktris is played with the Wii Remote sideways, or pointing at the TV.
+Snake Rush is steered with the +Control Pad, the remote held sideways, or with a stick (Nunchuk, Classic or GameCube); + pauses.
 
 ## Settings
 
@@ -67,14 +68,20 @@ Krill Dive's prompts and answers are packed from the website's page with `node t
 assets/packs/krill/prompts.bin`. Run it whenever the website's prompts change: each day's seven are picked from the whole list,
 so a Wii with an older list would get a different dive.
 
-The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
-`desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`.
+Snake Rush's pictures, sounds and two fonts come from the website's page with `node tools/snakeart.cjs path/to/snake-rush/index.html
+assets/packs/snake` (it needs Playwright). Its rules, in `snakegame.c`, must make the same random choices as the website's: everyone gets
+the same daily challenge, and online games are played on both.
 
-`tests/` compares the chess and checkers rules with the website's own engines, and plays the two puzzle games at random.
+The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
+`desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`,
+`krill.c`, `uno.c`, `snake.c`.
+
+`tests/` compares the chess, checkers and Snake Rush rules with the website's own, and plays the two puzzle games at random.
 
 The Wii's clock is often wrong, so certificates are checked for who issued them and who they're for, not for their dates.
 
 ## Credits
 
-M PLUS Rounded 1c (SIL Open Font License, `assets/fonts/OFL.txt`), libogc and libfat (zlib-style licences), Mbed TLS
+M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush
+(Apache 2.0 and SIL Open Font License), libogc and libfat (zlib-style licences), Mbed TLS
 (Apache 2.0), jansson (MIT), libjpeg-turbo (IJG and BSD). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.

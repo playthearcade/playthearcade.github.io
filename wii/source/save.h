@@ -37,4 +37,7 @@ extern bool gIsChannel;   // started from the Wii Menu, not the Homebrew Channel
 void save_load(void);
 void save_write(void);     // in the background
 void save_finish(void);    // wait for that, before leaving
+// a game's own file next to it, for what doesn't fit in there. name: up to 8 letters
+int  file_read(const char *name, void *b, int max);             // how many bytes, or -1 if there's no good one
+void file_write(const char *name, const void *b, int n);         // copied, and written in the background
 static inline bool signed_in(void) { return save.token[0] != 0; }
