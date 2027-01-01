@@ -46,7 +46,13 @@ static const char *day_label(int d, bool week) {
   if (week) sprintf(b, "%s %d %s", wd[(d - 1) % 7], atoi(s + 8), mo[atoi(s + 5) - 1]); else sprintf(b, "%d %s %.4s", atoi(s + 8), mo[atoi(s + 5) - 1], s);
   return b;
 }
-static bool christmas(void) { char s[11]; kd_date(day_now(), s); return !strncmp(s + 5, "12", 2); }
+static bool christmas(void) {
+#ifdef KD_XMAS
+  return true;
+#endif
+  char s[11]; kd_date(day_now(), s);
+  return !strncmp(s + 5, "12", 2);
+}
 
 // ---------- the ocean ----------
 enum { FISH, TURTLE, JELLY, WHALE, LANTERN, SQUID, ANGLER, EEL, ISOPOD, GLOW, KRILL };
@@ -58,7 +64,7 @@ static struct { u8 k; float m, x, ph, s; s8 dir; } cre[84];
 static int ncre;
 static struct { float x, y, s, v; } snow[90];
 static struct { float x, y, r, v; } bub[40];
-static struct { float depth, shown, t; } sea;
+static struct { float depth, shown, t, x, y, label; bool clear, hidden, low; } sea;
 static u32 cre_seed;
 static float cre_rnd(void) { cre_seed += 0x6D2B79F5; u32 a = cre_seed, t = (a ^ a >> 15) * (1 | a); t = (t + (t ^ t >> 7) * (61 | t)) ^ t; return (t ^ t >> 14) / 4294967296.0f; }
 static void sea_init(void) {
@@ -82,6 +88,7 @@ static Col sea_colour(float m) {
   }
   return 0x000104ff;
 }
+static void krill_at(float x, float y);
 // one frame of a strip, turned and mirrored
 static void sprite(int k, int f, float x, float y, float sx, float sy, float turn) {
   Tex *t = &art[k];
@@ -96,7 +103,10 @@ static void ocean(void) {
   const float px = .436f, W = gW, H = GH, dt = 1 / 60.0f;
   sea.t += dt;
   sea.shown += (sea.depth - sea.shown) * dt * 1.8f;
-  float ky0 = H * .5f, top = sea.shown - ky0 / px, t = sea.t;
+  // the krill swims where no panel is, and the depth is written beside it only while there's room to read it
+  sea.x += ((scr == HOME ? .26f : .5f) - sea.x) * .06f; sea.y += ((scr == HOME ? .485f : sea.low ? .72f : .6f) - sea.y) * .06f;
+  sea.label += (sea.clear - sea.label) * .12f;
+  float ky0 = H * sea.y, top = sea.shown - ky0 / px, t = sea.t;
   for (int i = 0; i < 6; i++) { float a = top + H / px * i / 6, b = top + H / px * (i + 1) / 6; vgrad(0, H * i / 6, W, H / 6 + .5f, sea_colour(a < 0 ? 0 : a), sea_colour(b < 0 ? 0 : b)); }
   float sy = -top * px;
   if (sy > 0) {
@@ -114,13 +124,13 @@ static void ocean(void) {
   for (int m = (int)ceilf(top / 100) * 100; m < top + H / px; m += 100) if (m >= 0) {
     bool big = m % 500 == 0;
     rect(0, (m - top) * px, big ? 40 : 26, 1, big ? 0xc8ebff99 : 0xc8ebff40);
-    if (big) text(FM, 13, 46, (m - top) * px, AL, 0xc8ebff99, metres(m / 10));
+    if (big && sea.label > .02f && (m - top) * px > 244) text(FM, 13, 46, (m - top) * px, AL, alpha(0xc8ebffff, .6f * sea.label), metres(m / 10));
   }
   for (int i = 1; i < 6; i++) {
     float y = (ZONE[i].m - top) * px;
     if (y < -20 || y > H + 20) continue;
     for (float x = 0; x < W; x += 14) rect(x, y, 6, 1, 0xa0dcff40);
-    text(FM, 13, W - 30, y - 10, AR, 0xc8ebff8c, ZONE[i].name);
+    if (sea.label > .02f && y > 256) text(FM, 13, W - 30, y - 10, AR, alpha(0xc8ebffff, .55f * sea.label), ZONE[i].name);
   }
   for (int i = 0; i < ncre; i++) {
     int k = cre[i].k;
@@ -143,7 +153,7 @@ static void ocean(void) {
     float y = snow[i].y * H - off;
     rect(snow[i].x * W, y < 0 ? y + H : y, snow[i].s, snow[i].s, sn);
   }
-  float kx = W * .5f + sinf(t * .7f) * 18, ky = ky0 + sinf(t * 1.6f) * 6, sink = sea.depth - sea.shown;
+  float kx = W * sea.x + sinf(t * .7f) * 18, ky = ky0 + sinf(t * 1.6f) * 6, sink = sea.depth - sea.shown;
   for (int i = 0; i < 40; i++) {
     if (bub[i].r <= 0) { if (sink > 1 && frnd() < .5f) { bub[i].x = kx + 10; bub[i].y = ky - 6; bub[i].r = 1.5f + frnd() * 3; bub[i].v = 30 + frnd() * 30; sink = 0; } continue; }
     bub[i].y -= (bub[i].v + (sea.depth - sea.shown) * px * 1.2f) * dt; bub[i].x += sinf(t * 4 + i) * .4f;
@@ -152,8 +162,11 @@ static void ocean(void) {
   }
   sink = sea.depth - sea.shown;
   if (top > 900) for (int i = 0; i < 4; i++) circle(kx, ky, 90 - i * 20, 0x78fff008);
-  float s = W / 420 > 2 ? 2 : W / 420 < 1.2f ? 1.2f : W / 420;
-  sprite(KRILL, (int)(t * 14 / 6.2831853f * 8) % 8, kx, ky, s, s, (sink / 400 > .9f ? .9f : sink / 400) + sinf(t) * .05f);
+  if (!sea.hidden) krill_at(kx, ky);
+}
+static void krill_at(float x, float y) {
+  float s = gW / 420 > 2 ? 2 : gW / 420 < 1.2f ? 1.2f : gW / 420, sink = (sea.depth - sea.shown) / 400;
+  sprite(KRILL, (int)(sea.t * 14 / 6.2831853f * 8) % 8, x, y, s, s, (sink > .9f ? .9f : sink < -.5f ? -.5f : sink) + sinf(sea.t) * .05f);
 }
 
 // ---------- parts of its look ----------
@@ -303,6 +316,9 @@ static void show_saved(void) {
 static void next(void) {
   if (++run.i >= run.n) { finish(); return; }
   run.phase = 0; run.t0 = now_ms(); run.typed[0] = 0; run.ntries = 0; run.last_sec = 0; run.wait = 0; run.picked = false;
+#ifdef TRACE
+  SYS_Report("KRILL prompt %d of %d: %d, daily %d, score %d\n", run.i + 1, run.n, run.ids[run.i], run.daily, run.score);
+#endif
 }
 static void submit(void) {
   while (*run.typed && run.typed[strlen(run.typed) - 1] == ' ') run.typed[strlen(run.typed) - 1] = 0;
@@ -507,7 +523,11 @@ static void arc(float cx, float cy, float r, float w, float k, Col c) {
 }
 static void dive(void) {
   u32 now = now_ms(), el = now - run.t0;
-  if (run.phase == 0 && el >= READ_MS) { run.phase = 1; run.t0 = now; el = 0; pack_sfx("go", 200); }
+  if (run.phase == 0 && el >= READ_MS) {
+    run.phase = 1; run.t0 = now; el = 0;
+    pack_sfx("go", 200);
+    for (int i = 0; i < 4; i++) if (pads[i].ptr && !pads[i].ir) input_warp(i, gW / 2 - 30, run.vs ? 360 : 350);     // nobody pointing starts from the middle
+  }
   float left = run.phase == 0 ? 1 : run.phase == 1 ? 1 - (float)el / ANSWER_MS : 0;
   if (run.phase == 1) {
     int s = (int)ceilf(left * 25);
@@ -519,14 +539,15 @@ static void dive(void) {
     if (run.vs) vs_check(); else if (now - run.shown > 2300) next();
     if (!run.on) return;
   }
-  float w = gW - 2 * M > 700 ? 700 : gW - 2 * M, x = gW / 2 - w / 2, pw = w - 52 - 110;
+  float w = gW - 2 * M > 700 ? 700 : gW - 2 * M, x = gW / 2 - w / 2, pw = w - 52 - 116;
   if (btn(x, 20, 38, 30, "X", false, true) || any.down & B_HOME) { if (run.daily || run.vs) quit_ask = true; else { stop_dive(); return; } }
   for (int i = 0; i < run.n; i++) {
     float k = pw / run.n;
     Col c = i < run.i ? run.res[i].a >= 0 ? TIER[kd_tier(run.res[i].pts)] : 0xffffff18 : i == run.i ? 0xffffff80 : 0xffffff30;
     soft(x + 50 + i * k, 31, k - 6, 8, 4, c);
   }
-  text(FM, 20, x + w, 35, AR, C_INK, metres((int)(sea.shown / 10 + .5f)));
+  soft(x + w - 104, 20, 104, 30, 10, 0x0e2c45d0);
+  text(FM, 19, x + w - 52, 35, AC, C_INK, metres((int)(sea.shown / 10 + .5f)));
   bool ready = run.phase == 0, done = run.phase == 2;
   panel(x, 58, w, 172);
   textf(FM, 13, x + 20, 76, AL, C_MUTE, "PROMPT %d OF %d", run.i + 1, run.n);
@@ -556,7 +577,7 @@ static void dive(void) {
       char b[90];
       snprintf(b, sizeof b, "%s · %s", TWHAT[t], r->share);
       text_fit(FS, 15, a + pwid + 28, 13, cw - pwid - 130, AL, C_MUTE, b);
-      textf(FM, 27, a + cw - 16, -8, AR, C_INK, "+%d", r->pts); text(FS, 13, a + cw - 16, 16, AR, C_MUTE, metres(r->pts));
+      textf(FM, 27, a + cw - 16, -8, AR, C_INK, "+%d", r->pts); textf(FS, 13, a + cw - 16, 16, AR, C_MUTE, "+%s", metres(r->pts));
     }
     gfx_pop();
     if (run.vs) {
@@ -717,6 +738,7 @@ static void results(void) {
       if (d[i].st == 1) textf(FM, 13, M + lw - 20, yy + 13, AR, C_MUTE, "%d/7  %s", d[i].i, metres(d[i].pts)); else text(FM, 14, M + lw - 20, yy + 13, AR, C_INK, metres(d[i].pts));
     }
   } else {
+    krill_at(cx - 8 + sinf(sea.t * .7f) * 12, 280 + sinf(sea.t * 1.6f) * 5);
     json_t *l = today_list();
     int me = R.daily && R.date == day_now() ? find_me(l) : -1;
     *b = 0;
@@ -724,8 +746,8 @@ static void results(void) {
     else if (me >= 0) sprintf(b, "#%d of %d on today's leaderboard", me + 1, (int)json_array_size(l));
     else if (R.daily && !signed_in()) strcpy(b, "Sign in from The Arcade's Settings to put your dive on today's leaderboard.");
     else if (R.daily && online < 0) strcpy(b, "It'll go on the leaderboard when the Wii can reach The Arcade today.");
-    if (me >= 0 && me < 3) medal(cx, y + 24, 15, me);
-    text_wrap_mid(FM, 16, cx, y + (me >= 0 && me < 3 ? 56 : 12), lw - 30, 21, 3, C_GOLD, b);
+    if (me >= 0 && me < 3) medal(cx, y + 20, 14, me);
+    text_wrap_mid(FM, 16, cx, y + (me >= 0 && me < 3 ? 52 : 12), lw - 30, 20, 3, C_GOLD, b);
     if (btn(M + 16, 316, lw - 32, 38, R.xmas ? "Christmas dive again" : "Practice dive", true, true)) { start_dive(false, NULL, R.xmas); return; }
     if (btn(M + 16, 364, lw - 32, 36, "Leaderboard", false, true)) { scr = R.xmas ? XBOARD : BOARD; view = 0; scroll = 0; if (!R.xmas) send_score(); else net_ask("GET", "/acct/top?g=krill-dive-xmas", false, NULL, got_xtop, 0); return; }
   }
@@ -749,6 +771,7 @@ static void results(void) {
   if (R.vs && btn(gW / 2 - 200, 422, 190, 36, "Back to the lobby", true, vs.ch != NULL)) { vs.st = 0; vs_track(); scr = LOBBY; }
   if (btn(R.vs ? gW / 2 + 10 : gW / 2 - 80, 422, R.vs ? 190 : 160, 36, "Home", false, true) || any.down & B_B) { scr = HOME; if (R.vs && vs.ch) { vs.st = 0; vs_track(); } }
 }
+#define HOW_SHORT "Seven prompts, 25 seconds each. Skip the obvious: the rarer your answer, the deeper your krill sinks. 7,000 m is a perfect dive."
 static void home(void) {
   float w = (gW - 2 * M - 18) / 2, rx = M + w + 18, lx = M + w / 2;
   sea.depth = 160;
@@ -756,9 +779,9 @@ static void home(void) {
   text(FL, gW > 700 ? 82 : 66, lx, 148, AC, 0x0a3b5cff, "DIVE"); text(FL, gW > 700 ? 82 : 66, lx, 144, AC, C_KRILL, "DIVE");
   panel(M, 292, w, 62);
   const struct { const char *l; int v; } st[4] = {{"BEST M", save.kd.best * 10}, {"DIVES", save.kd.played}, {"STREAK", save.kd.streak}, {"AVG M", save.kd.played ? (save.kd.total * 20 + save.kd.played) / (save.kd.played * 2) : 0}};
-  for (int i = 0; i < 4; i++) { float x = M + w * (i + .5f) / 4; textf(FM, 21, x, 314, AC, C_INK, "%d", st[i].v); text(FS, 12, x, 337, AC, C_MUTE, st[i].l); }
+  for (int i = 0; i < 4; i++) { float x = M + w * (i + .5f) / 4; if (st[i].v > 999) textf(FM, 21, x, 314, AC, C_INK, "%d,%03d", st[i].v / 1000, st[i].v % 1000); else textf(FM, 21, x, 314, AC, C_INK, "%d", st[i].v); text(FS, 12, x, 337, AC, C_MUTE, st[i].l); }
   soft(M, 366, w, 88, 14, 0x04162890);
-  text_wrap_mid(FS, 15.5f, lx, 380, w - 24, 20, 4, 0xe2f4ffff, "Seven prompts, 25 seconds each. Skip the obvious: the rarer your answer, the deeper your krill sinks. 7,000 m is a perfect dive.");
+  text_wrap_mid(FS, 15.5f, lx, 420 - 10 * text_lines(FS, 15.5f, w - 24, HOW_SHORT), w - 24, 20, 4, 0xe2f4ffff, HOW_SHORT);
 
   bool done = dived_today(), xm = christmas();
   json_t *l = today_list();
@@ -789,14 +812,14 @@ static void home(void) {
   }
   // today's top three: press it for everyone
   float g = 0, bh = 408 - y;
-  if (bh > 118) bh = 118;
   bool open = ui_hot(x, y, bw, bh, &g, NULL);
   soft(x, y, bw, bh, 12, lerpc(0xffffff12, 0xffffff38, g));
   text(FM, 15, x + 12, y + 16, AL, C_INK, "Leaderboard"); clock_(x + bw - 10, y + 16, AR, 14);
-  if (json_array_size(l)) for (int i = 0; i < 3 && (y + 44 + i * 25) < y + bh - 6; i++) {
+  if (json_array_size(l)) for (int i = 0; i < 5 && 44 + i * 25 < bh - 8; i++) {
     json_t *e = json_array_get(l, i);
     if (!e) break;
-    medal(x + 22, y + 46 + i * 25, 8, i); text_fit(FM, 15, x + 38, y + 44 + i * 25, bw - 120, AL, C_INK, str(e, "n")); text(FM, 15, x + bw - 10, y + 44 + i * 25, AR, C_INK, metres(num(e, "s")));
+    if (i < 3) medal(x + 22, y + 46 + i * 25, 8, i); else textf(FM, 14, x + 22, y + 44 + i * 25, AC, C_MUTE, "%d", i + 1);
+    text_fit(FM, 15, x + 38, y + 44 + i * 25, bw - 120, AL, C_INK, str(e, "n")); text(FM, 15, x + bw - 10, y + 44 + i * 25, AR, C_INK, metres(num(e, "s")));
   } else text_wrap(FS, 14, x + 12, y + 42, bw - 24, 18, 3, C_MUTE, online < 0 ? why_offline() : l ? "Nobody on the board yet today. Be the first!" : online ? "Press to see everyone." : "Connecting…");
   if (open) { sfx(S_CLICK); scr = BOARD; view = 0; scroll = 0; if (online < 0) connect_(); else send_score(); }
   if (btn(x, 414, bw / 2 - 4, 30, "How to play", false, true)) scr = HOW;
@@ -889,7 +912,7 @@ void krill_scene(void) {
     open = true;
     kd_open(pack_data("prompts", NULL));
     sea_init();
-    sea.shown = sea.depth = 160;
+    sea.shown = sea.depth = 160; sea.x = .26f; sea.y = .485f; sea.label = 0;
     scr = HOME; run.on = quit_ask = false;
     if (!save.kd.id[0]) { rand_id(save.kd.id, 10); save_write(); }
     connect_();
@@ -898,6 +921,10 @@ void krill_scene(void) {
   static int day;
   if (day != day_now()) { if (day && online == 1) { ask_board(day_now()); net_ask("POST", "/kd/lb-days", false, json_object(), got_days, 0); } day = day_now(); }     // midnight
   vs_update();
+  sea.clear = scr == DIVE && run.phase == 2;
+  sea.low = run.on && run.vs;
+  sea.hidden = scr == RESULTS ? !R.vs : scr != HOME && scr != DIVE;      // it's drawn in the panel on the results
+  if (scr != HOME && scr != DIVE && scr != RESULTS) sea.depth = 500;      // and the titles are white, so not on the sky
   ocean();
   if (run.on && scr != DIVE) scr = DIVE;
   ui_block(quit_ask);

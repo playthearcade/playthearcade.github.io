@@ -1,15 +1,15 @@
 {
- "version": 4,
- "build": 6,
- "notes": "Chess and Checkers start as soon as you move a piece and don't mind a shaky hand. Blocktris can be played pointing at the TV too. About The Arcade is at the bottom of Settings.",
+ "version": 5,
+ "build": 7,
+ "notes": "Krill Dive is here: the same daily dive, leaderboard and Versus lobbies as the website. Fixes to Chess and Checkers.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 7392576,
-  "sha256": "0a7a52980f84361482e45974ede060e74f29e6efe683443cae1c79ea6fbdbbab"
+  "size": 9350080,
+  "sha256": "cf6ac1f9722bffcd011e134e82c1cf9274663139b4711a27ffe055aa04097994"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 6452576,
-  "sha256": "85dcbdc178de407412d05892ccae493efddc2fd9cefdf3e66086a6493244a361"
+  "size": 8410080,
+  "sha256": "04ffdf6dbc95de528bec589a581634b79a7fc10a7be33646ba5f1e80a0cc62d4"
  }
 }

@@ -1,7 +1,7 @@
 # The Arcade for Wii
 
 The Arcade as a Wii channel: shelves of games, with Chess and Checkers playable online against people on the website,
-Blocktris, 2048, Social with friends and private messages, and the Global chat. Native C for the Wii; it talks to the same
+Krill Dive with the website's own daily dive, leaderboard and lobbies, Blocktris, 2048, Social with friends and private messages, and the Global chat. Native C for the Wii; it talks to the same
 Cloudflare server as the website.
 
 Social is the website's, without calls and screen sharing. Videos show their picture and voice notes their length; they
@@ -54,6 +54,9 @@ make MBEDTLS=path/to/mbedtls-2.28
 `build/boot.dol` is for the Homebrew Channel, `build/the-arcade.wad` is the channel. They differ: the WAD's program also
 carries the code the Wii starts a channel with. After the website's games or update notes change, remake the shelves with
 `node tools/catalog.mjs path/to/games.js > source/catalog.c`.
+Krill Dive's prompts and answers are packed from the website's page with `node tools/krill.cjs path/to/krill-dive/index.html
+assets/packs/krill/prompts.bin`. Run it whenever the website's prompts change: each day's seven are picked from the whole list,
+so a Wii with an older list would get a different dive.
 
 The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
 `desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`.

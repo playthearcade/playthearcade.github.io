@@ -16,7 +16,7 @@ cat > "$D/meta.xml" <<X
   <version>$V</version>
   <release_date>$(date +%Y%m%d)000000</release_date>
   <short_description>Games from The Arcade, online too</short_description>
-  <long_description>Chess and Checkers against the computer, a friend, or people on the website and other Wiis. Blocktris, 2048, Social, private messages and the Global chat.</long_description>
+  <long_description>Chess and Checkers against the computer, a friend, or people on the website and other Wiis. Krill Dive's daily dive, Blocktris, 2048, Social, private messages and the Global chat.</long_description>
 </app>
 X
 "$2" - "$B/preview-banner.png" "$D/icon.png" <<'X'
