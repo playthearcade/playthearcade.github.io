@@ -429,6 +429,11 @@ static bool ws_hello(Chan *c, Tls *t, u8 *buf, int *len) {
   }
   return false;
 }
+#ifdef TRACE
+#define PING_MS 7000           // the emulator runs slowly, and the server drops whoever is quiet for 90 s
+#else
+#define PING_MS 25000
+#endif
 static void chan_main(void *arg) {
   Chan *c = arg;
   Tls t;
@@ -450,7 +455,7 @@ static void chan_main(void *arg) {
           free(s);
         }
         if (c->quit) { ws_send(&t, 8, "\x03\xe8", 2); break; }
-        if (ms() - ping > 25000) { ping = ms(); ok = ok && (c->live ? ws_send(&t, 9, "", 0) : ws_send(&t, 1, "ping", 4)); }
+        if (ms() - ping > PING_MS) { ping = ms(); ok = ok && (c->live ? ws_send(&t, 9, "", 0) : ws_send(&t, 1, "ping", 4)); }
         if (ms() - heard > 70000) break;
         int r = mbedtls_ssl_read(&t.ssl, buf + len, cap - len);
         if (r > 0) { len += r; heard = ms(); } else if (!want(r)) break;
