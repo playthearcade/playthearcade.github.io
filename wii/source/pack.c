@@ -33,27 +33,27 @@ bool pack_use(const void *p) {
   job(unpack, NULL);
   return false;
 }
-static const Item *find(const char *name) {
+static const Item *find(const char *name, bool sound) {      // a sound may have the same name as a picture
   if (!have || memcmp(mem, "PAK1", 4)) return NULL;
   int n = ((u32 *)mem)[1];
   const Item *it = (const Item *)(mem + 32);
-  for (int i = 0; i < n; i++) if (!strncmp(it[i].name, name, sizeof it->name)) return &it[i];
+  for (int i = 0; i < n; i++) if ((it[i].fmt == 4) == sound && !strncmp(it[i].name, name, sizeof it->name)) return &it[i];
   return NULL;
 }
 const void *pack_data(const char *name, int *len) {
-  const Item *i = find(name);
+  const Item *i = find(name, false);
   if (len) *len = i ? i->len : 0;
   return i ? mem + i->at : NULL;
 }
 bool pack_tex(Tex *t, const char *name) {
-  const Item *i = find(name);
-  if (!i || i->fmt == 3 || i->fmt == 4) return false;
+  const Item *i = find(name, false);
+  if (!i || i->fmt == 3) return false;
   tex_load(t, mem + i->at, i->w, i->h, i->fmt);
   return true;
 }
 void pack_sfx(const char *name, int vol) {
-  const Item *i = find(name);
-  if (!i || i->fmt != 4 || !save.sound) return;
+  const Item *i = find(name, true);
+  if (!i || !save.sound) return;
   s32 v = ASND_GetFirstUnusedVoice();
   if (v > 0) ASND_SetVoice(v, VOICE_MONO_16BIT, 32000, 0, mem + i->at, i->len, vol, vol, NULL);
 }

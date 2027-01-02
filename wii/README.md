@@ -2,7 +2,8 @@
 
 The Arcade as a Wii channel: shelves of games, with Chess, Checkers, UNO! and Snake Rush playable online against people on the website,
 Krill Dive with the website's own daily dive, leaderboard (earlier days too) and lobbies, the Stocks Game with the website's daily
-market, Space Strike, Sproutling with its course maker, gallery and online co-op, Blocktris, 2048, Social with friends and private
+market, Space Strike, Sproutling with its course maker, gallery and online co-op, Cube Tower Defense with co-op and Versus, Russian Roulette with both its modes and up to
+three players online, Blocktris, 2048, Social with friends and private
 messages, and the Global chat. Native C for the Wii; it talks to the same Cloudflare server as the website.
 
 It's part of who's online on the website: it shows how many people are on The Arcade and what they're playing, and the website's
@@ -40,6 +41,7 @@ to scroll the shelves. HOME leaves. Blocktris is played with the Wii Remote side
 Snake Rush is steered with the +Control Pad, the remote held sideways, or with a stick (Nunchuk, Classic or GameCube); + pauses.
 Sproutling runs with the +Control Pad or a stick, jumps with A (2 when sideways) and runs and fires with B (1 when sideways);
 in its course maker A places, B erases and − opens the blocks.
+Russian Roulette: point at a choice, or pick it with the +Control Pad, and press A; to pull the trigger, hold A until the ring is full.
 
 ## Settings
 
@@ -81,21 +83,24 @@ path/to/space-strike/index.html assets/packs/space`; its rules are in `spacegame
 Cube Tower Defense's models, colours, units and pictures come from the website's page with `node tools/cubeart.cjs <page>
 assets/packs/cube source/cubedata.c source/cubedata.h`; its rules are in `cubegame.c`. Co-op and Versus are the website's own.
 
+Russian Roulette's room, people, guns, hands, light and sounds come from the website's page with `node tools/rrart.cjs <page> assets/packs/rr
+source/rrdata.c source/rrdata.h`; `rrgame.c` is its script, `rrnet.c` its online tables (the website's own) and `rr3d.c` its picture.
+
 The Stocks Game's emoji come from `node tools/emoji.cjs`; its rules, in `stockgame.c`, make the same market as the website's page.
 
 The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
 `desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`,
-`krill.c`, `uno.c`, `snake.c`, `stocks.c`, `space.c`, `cube.c` (its 3D in `cube3d.c`), `sprout.c` (its panels and course maker in `sproutui.h`).
+`krill.c`, `uno.c`, `snake.c`, `stocks.c`, `space.c`, `cube.c` (its 3D in `cube3d.c`), `rr.c`, `sprout.c` (its panels and course maker in `sproutui.h`).
 
 Sproutling's pictures are drawn by the website's page with `node tools/sproutart.cjs <page> assets/packs/sprout`, its worlds come from
 `node tools/sproutworlds.cjs <page>`, and its tunes are made on the Wii from the website's notes (`sproutmusic.c`).
 
-`tests/` compares the chess, checkers, Snake Rush, Stocks Game, Space Strike and Sproutling rules with the website's own, and plays the two puzzle games at random.
+`tests/` compares the chess, checkers, Snake Rush, Stocks Game, Space Strike, Sproutling, Cube Tower Defense and Russian Roulette rules with the website's own, and plays the two puzzle games at random.
 
 The Wii's clock is often wrong, so certificates are checked for who issued them and who they're for, not for their dates.
 
 ## Credits
 
-M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush, and Inter in the Stocks Game and Space Strike, and Press Start 2P in Sproutling (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush and the Stocks Game
+M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush, and Inter in the Stocks Game and Space Strike, and Press Start 2P in Sproutling, and Barlow in Russian Roulette (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush and the Stocks Game
 (Apache 2.0 and SIL Open Font License), libogc and libfat (zlib-style licences), Mbed TLS
 (Apache 2.0), jansson (MIT), libjpeg-turbo (IJG and BSD). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.

@@ -27,12 +27,14 @@ const WII = {
     [['+ Pad', 'Move, with the remote sideways'], ['2', 'Jump'], ['1', 'Run, and fire when you can'], ['Nunchuk', 'Stick moves, A jumps, B runs'], ['+', 'Pause'], ['2+ remotes', 'Play together, a hero each']]],
   'cube-tower-defense': ['cube_scene', 'Cubes are marching on your base, in 3D. Place your squad along the winding road, pick one of two upgrade paths for each of 36 units, and hold out as the waves grow. Build with up to four Wii Remotes at once, or play Co-op and Versus with people on the website and other Wiis.',
     [['Point, A', 'Pick a unit, and place it on the grass'], ['B', 'Put it back'], ['-', 'Start the next wave'], ['1', 'Faster: 2× and 3×'], ['+ Pad', 'Scroll the shop; or move the hand, sideways'], ['2+ remotes', 'Build together, a hand each']]],
+  'russian-roulette': ['rr_scene', 'Six chambers, one bullet and a stranger across the table. Or Buckshot Roulette: a shotgun with live and blank shells, charges and items. Play the stranger, or sit down online with people on the website and on other Wiis, up to six at one Buckshot table.',
+    [['Point, A', 'Press a button'], ['Hold A or B', 'Squeeze the trigger; let go to ease off'], ['+ Pad', 'Move between buttons, also sideways'], ['2', 'Press and squeeze, sideways'], ['+', 'Menu']]],
   'bull-run': ['stocks_scene', 'Turn $10,000 into a fortune. Buy, short and trade options on live prices and news, and decide whether to risk the shady back room. The daily challenge gives everyone the same market, here and on the website.',
     [['A', 'Press what you point at'], ['+ Pad', 'Pick a stock, and buy or sell'], ['B, 1', 'How many, or the most you can'], ['2', 'Trade'], ['+, -', 'Pause, and the back room'], ['HOME', 'Menu']]],
   2048: ['g2048_scene', 'Slide the tiles and join the matching numbers until you make 2048. Your game is kept for next time.',
     [['+ Pad', 'Slide every tile'], ['Hold A', 'Flick the Wii Remote to slide']]],
 };
-const ORDER = ['cube-tower-defense', 'sproutling', 'bull-run', 'space-strike', 'snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
+const ORDER = ['russian-roulette', 'cube-tower-defense', 'sproutling', 'bull-run', 'space-strike', 'snake-rush', 'uno', 'krill-dive', 'chess', 'checkers', 'block-drop', '2048'];
 const SHELVES = [['Ready to play', null], ['Board & puzzle', ['Board', 'Puzzle', 'Card', 'Strategy', 'Casino']], ['Racing & sports', ['Racing', 'Driving', 'Sports']],
   ['Action', ['Shooter', 'Action', 'Survival', 'Thriller', 'Platformer', 'Arcade']], ['Build & explore', ['Sandbox']]];
 let news = [], rows = [];

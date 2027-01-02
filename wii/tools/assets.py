@@ -267,6 +267,45 @@ head.append('static const struct { u16 ch; u8 as; } font_fold[] = {' + ','.join(
 
 
 # ---------- game packs ----------
+def player(parts):
+    """Russian Roulette's two kinds of sound, as its page makes them: 'n' noise through a browser's filter, 't' a tone. Each rises for a seconds
+    and falls for d, from f to f2; v also echoes round the room."""
+    R = 32000
+    end = max(p.get('at', 0) + p.get('a', .003) + p.get('d', .1) for p in parts)
+    s, wet = np.zeros(int((end + (.9 if any(p.get('v') for p in parts) else .03)) * R)), None
+    echo = np.zeros(len(s))
+    for p in parts:
+        a, d, f = p.get('a', .003), p.get('d', .1), p['f']
+        n, na = int((a + d) * R), max(8, int(a * R))
+        fs = np.geomspace(f, p.get('f2', f), n)
+        if p['k'] == 'n':
+            v, t, q = np.random.default_rng(n).uniform(-1, 1, n), p.get('type', 'bandpass'), p.get('q', 1)
+            w0 = 2 * np.pi * np.minimum(fs, 15900) / R
+            c, al = np.cos(w0), np.sin(w0) / 2 / (q if t == 'bandpass' else 10 ** (q / 20))
+            x1 = x2 = y1 = y2 = 0.0
+            b0, b1, b2 = {'lowpass': ((1 - c) / 2, 1 - c, (1 - c) / 2), 'highpass': ((1 + c) / 2, -1 - c, (1 + c) / 2), 'bandpass': (al, c * 0, -al)}[t]
+            for j in range(n):
+                y0 = (b0[j] * v[j] + b1[j] * x1 + b2[j] * x2 + 2 * c[j] * y1 - (1 - al[j]) * y2) / (1 + al[j])
+                x2, x1, y2, y1 = x1, v[j], y1, y0
+                v[j] = y0
+        else:
+            ph = np.cumsum(fs) / R % 1
+            v = {'sine': np.sin(2 * np.pi * ph), 'square': np.where(ph < .5, 1., -1), 'sawtooth': 2 * ph - 1, 'triangle': 1 - 4 * np.abs((ph + .25) % 1 - .5)}[p.get('type', 'sine')]
+        v = v * np.concatenate([np.geomspace(1e-4, p['g'], na), np.geomspace(p['g'], 1e-4, n - na)])
+        i = int(p.get('at', 0) * R)
+        s[i:i + n] += v
+        if p.get('v'):
+            echo[i:i + n] += v
+    if echo.any():
+        m = int(2.4 * R)
+        h = np.random.default_rng(7).uniform(-1, 1, m) * (1 - np.arange(m) / m) ** 3
+        h *= .00125 / np.sqrt(np.mean(h * h))
+        k = len(s) + m
+        s += np.fft.irfft(np.fft.rfft(echo, k) * np.fft.rfft(h, k), k)[:len(s)] * .32 * np.minimum(1, (len(s) - np.arange(len(s))) / 9000)
+    s = np.tanh(s * 2.2)
+    return (np.pad(s, (0, -len(s) % 16)) * 32767).astype('>i2').tobytes()
+
+
 def webaudio(parts):
     """[frequency, seconds, wave, volume, slide, start]: a note as the website's games make them. Or [cutoff, seconds, 'noise', volume, 0, start]."""
     s = np.zeros(int((max(p[1] + p[5] for p in parts) + 0.03) * 32000))
@@ -353,10 +392,12 @@ for g in sorted(os.listdir(PACKS)):
             items.append((n, page.width, page.height, 0, i8(page)))
             items.append((n + '.g', 0, 0, 3, struct.pack('>4f', float(px), asc, line, len(glyphs)) + b''.join(struct.pack('>5H2bf', *g) for g in glyphs)))
         elif f == 'sounds.json':
-            items += [(k, 0, 0, 4, webaudio(v)) for k, v in json.load(open(full)).items()]
+            items += [(k, 0, 0, 4, (player if isinstance(v[0], dict) else webaudio)(v)) for k, v in json.load(open(full)).items()]
         else:
             items.append((n, 0, 0, 3, open(full, 'rb').read()))
     at = (32 + 32 * len(items) + 31) // 32 * 32
+    names = [(i[0], i[3] == 4) for i in items]          # a sound and a picture can have the same one
+    assert len(set(names)) == len(names), (g, 'two things with one name', sorted(n for n in set(names) if names.count(n) > 1))
     table, body = b'PAK1' + struct.pack('>I', len(items)) + bytes(24), b''
     for n, w, h, kind, data in items:
         assert len(n) < 16, n
