@@ -9,6 +9,7 @@
 
 Match match;
 static char base[8], lobby_name[16], expect[40], host_id[40];
+static char mode[8]; static int ver;
 static Chan *lobby, *table;
 static bool tracked, pairing, private_join;
 static u32 deadline;
@@ -37,10 +38,12 @@ static void start(const char *b, const char *tc) {
   match.opp_r = -1;
   match.st = M_JOINING;
 }
+void match_kind(const char *m, int v) { snprintf(mode, sizeof mode, "%s", m ? m : ""); ver = m ? v : 0; }
 static void track(void) {
   json_t *p = json_pack("{s:s,s:s,s:b}", "id", match.me, "n", save.name, "h", match.host);
   if (match.tc[0]) json_object_set_new(p, "tc", json_string(match.tc));
-  if (my_r >= 0) { json_object_set_new(p, "r", json_integer((int)(my_r + .5))); json_object_set_new(p, "rd", json_integer((int)(my_rd + .5))); }
+  if (ver) { json_object_set_new(p, "m", json_string(mode)); json_object_set_new(p, "v", json_integer(ver)); }
+  else if (my_r >= 0) { json_object_set_new(p, "r", json_integer((int)(my_r + .5))); json_object_set_new(p, "rd", json_integer((int)(my_rd + .5))); }
   chan_send(table, json_pack("{s:s,s:o}", "t", "track", "p", p));
 }
 void match_rating(double r, double rd) {
@@ -117,6 +120,7 @@ static void on_lobby(json_t *state) {
   EACH(state, m) {
     const char *tc = str(m, "tc");
     if (match.tc[0] && strcmp(known_tc(tc) ? tc : "m90", match.tc)) continue;
+    if (ver && num(m, "v", 0) != ver) continue;
     if (n < 200) q[n++] = (Waiter){str(m, "id"), num(m, "t", 0)};
   }
   qsort(q, n, sizeof *q, by_age);
@@ -129,7 +133,7 @@ static void on_lobby(json_t *state) {
   char key[24], other[40];
   snprintf(other, sizeof other, "%s", q[o].id);
   const char *h = me % 2 == 0 ? match.me : other, *g = me % 2 == 0 ? other : match.me;
-  snprintf(key, sizeof key, "q%.11s%.11s", h, g);
+  snprintf(key, sizeof key, "q%s%.*s%.*s", mode, ver ? 8 : 11, h, ver ? 8 : 11, g);
   pairing = true;
   match.st = M_SEATING;
   seat(key, h, other);
@@ -154,7 +158,7 @@ static MatchEvent on_table(json_t *state) {
     else if (!match.left) { match.left = true; return EV_LEFT; }
     return EV_NONE;
   }
-  if (!host_id[0] && others > 1) { fail("That table is full."); return EV_LOST; }
+  if (!host_id[0] && others > 1) { fail(ver ? "That room is full." : "That table is full."); return EV_LOST; }
   if (!pick) return EV_NONE;
   snprintf(match.opp, sizeof match.opp, "%s", str(pick, "id"));
   if (!host_id[0]) snprintf(host_id, sizeof host_id, "%s", match.opp);
@@ -162,6 +166,7 @@ static MatchEvent on_table(json_t *state) {
   for (const char *p = str(pick, "n"); *p && w < match.name + 16; p++) if (strchr(" _.'-", *p) || (*p >= '0' && *p <= '9') || ((*p | 32) >= 'a' && (*p | 32) <= 'z')) *w++ = *p;
   *w = 0;
   if (!match.name[0]) strcpy(match.name, "Opponent");
+  if (ver && num(pick, "v", 0) != ver) { char b[90]; snprintf(b, sizeof b, "%s has a different version of the game. Update them both.", match.name); fail(b); return EV_LOST; }
   const char *tc = str(pick, "tc");
   snprintf(match.opp_tc, sizeof match.opp_tc, "%s", known_tc(tc) ? tc : "m90");
   match.opp_r = num(pick, "r", -1); match.opp_rd = num(pick, "rd", 350);
@@ -177,6 +182,7 @@ MatchEvent match_update(json_t **payload) {
   if (lobby) {
     if (!tracked && chan_state(lobby) == CH_JOINED) {
       json_t *p = json_pack("{s:s,s:s,s:f}", "id", match.me, "n", save.name, "t", queue_t);
+      if (ver) json_object_set_new(p, "v", json_integer(ver));
       if (match.tc[0] && strcmp(match.tc, "m90")) json_object_set_new(p, "tc", json_string(match.tc));
       chan_send(lobby, json_pack("{s:s,s:o}", "t", "track", "p", p));
       tracked = true;
@@ -203,7 +209,8 @@ MatchEvent match_update(json_t **payload) {
     else if (!strcmp(t, "b")) {
       const char *e = str(m, "e");
       json_t *p = json_object_get(m, "p");
-      if (!strcmp(e, "look")) ev = EV_LOOK;
+      if (ver) { if (match.opp[0] && !strcmp(str(p, "f"), match.opp)) { ev = EV_MSG; snprintf(match.ev, sizeof match.ev, "%s", e); } }
+      else if (!strcmp(e, "look")) ev = EV_LOOK;
       else if (match.opp[0] && !strcmp(str(p, "f"), match.opp)) ev = !strcmp(e, "mv") ? EV_MOVE : !strcmp(e, "resign") ? EV_RESIGN : !strcmp(e, "again") ? EV_AGAIN : EV_NONE;
       if (payload) *payload = p;
     }
@@ -213,7 +220,7 @@ MatchEvent match_update(json_t **payload) {
   }
   if (chan_state(table) == CH_LOST) { lost(table); return EV_LOST; }
   if (deadline && (int)(now_ms() - deadline) > 0) {
-    if (private_join) { char b[60]; snprintf(b, sizeof b, "Nobody is at table %s.", match.code); fail(b); return EV_LOST; }
+    if (private_join) { char b[60]; snprintf(b, sizeof b, ver ? "Nobody is in room %s." : "Nobody is at table %s.", match.code); fail(b); return EV_LOST; }
     double t = queue_t;                       // they didn't turn up: back in the queue, keeping our place
     char tc[12], b[8];
     strcpy(tc, match.tc); strcpy(b, base);

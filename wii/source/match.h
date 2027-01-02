@@ -5,7 +5,7 @@
 #include <stdbool.h>
 
 typedef enum { M_IDLE, M_JOINING, M_QUEUE, M_TABLE_WAIT, M_SEATING, M_PLAYING, M_FAILED } MatchState;
-typedef enum { EV_NONE, EV_MATCHED, EV_MOVE, EV_RESIGN, EV_AGAIN, EV_LEFT, EV_LOOK, EV_LOST } MatchEvent;
+typedef enum { EV_NONE, EV_MATCHED, EV_MOVE, EV_RESIGN, EV_AGAIN, EV_LEFT, EV_LOOK, EV_LOST, EV_MSG } MatchEvent;
 
 typedef struct {
   MatchState st;
@@ -17,10 +17,12 @@ typedef struct {
   char tc[12], opp_tc[12];           // clocks: ours, and what they say theirs is
   double opp_r, opp_rd;              // their rating, or -1
   char error[120];
+  char ev[8];                        // EV_MSG: which
 } Match;
 extern Match match;
 
 void match_rating(double r, double rd);      // what to show the other player (r < 0: nothing)
+void match_kind(const char *mode, int ver);   // for games with modes of their own, which say what their messages are (EV_MSG). NULL: back to chess's. Before the next three
 void match_quick(const char *base, const char *lobby, const char *tc);
 void match_create(const char *base, const char *tc);
 void match_join(const char *base, const char *tc, const char *code);

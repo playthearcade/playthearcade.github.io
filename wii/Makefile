@@ -39,7 +39,7 @@ $(B)/stub.o: source/stub.S
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(MACHDEP) -c $< -o $@
 $(B)/%.o: source/%.c $(wildcard source/*.h) | $(B)/gen/assets.s
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(CFLAGS) -c $< -o $@
-$(B)/stockgame.o $(B)/snakegame.o $(B)/sproutgame.o: CFLAGS += -ffp-contract=off          # the same sums as a browser does
+$(B)/stockgame.o $(B)/snakegame.o $(B)/sproutgame.o $(B)/cubegame.o: CFLAGS += -ffp-contract=off          # the same sums as a browser does
 $(B)/update.o $(B)/the-arcade.wad: Makefile             # they carry the version
 $(B)/tls/%.o: $(MBEDTLS)/library/%.c source/mbedtls_config.h
 	@mkdir -p $(B)/tls

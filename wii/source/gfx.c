@@ -74,6 +74,29 @@ static const Glyph *glyph(Font f, int c) {
 }
 
 // ---------- set-up ----------
+static void flat(void) {                         // the chip set up for drawing in 2D
+  GX_SetCullMode(GX_CULL_NONE);
+  GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+  GX_SetDispCopyGamma(GX_GM_1_0);
+  GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+  GX_SetAlphaUpdate(GX_FALSE);
+  GX_SetColorUpdate(GX_TRUE);
+
+  GX_ClearVtxDesc();
+  GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+  GX_SetNumChans(1);
+  GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+  GX_SetNumTexGens(1);
+  GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+  GX_SetNumTevStages(1);
+  GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+  GX_SetFog(GX_FOG_NONE, 0, 1, .1f, 1, (GXColor){0, 0, 0, 0});
+}
 void gfx_init(void) {
   VIDEO_Init();
   rmode = VIDEO_GetPreferredMode(NULL);
@@ -102,25 +125,7 @@ void gfx_init(void) {
   GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
   GX_SetFieldMode(rmode->field_rendering, rmode->viHeight == 2 * rmode->xfbHeight ? GX_ENABLE : GX_DISABLE);
   GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
-  GX_SetCullMode(GX_CULL_NONE);
-  GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-  GX_SetDispCopyGamma(GX_GM_1_0);
-  GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-  GX_SetAlphaUpdate(GX_FALSE);
-  GX_SetColorUpdate(GX_TRUE);
-
-  GX_ClearVtxDesc();
-  GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-  GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-  GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-  GX_SetNumChans(1);
-  GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-  GX_SetNumTexGens(1);
-  GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
-  GX_SetNumTevStages(1);
+  flat();
   GX_InvVtxCache();
   GX_InvalidateTexAll();
   guOrtho(proj, 0, GH, 0, gW, 0, 1);
@@ -175,6 +180,40 @@ void gfx_begin(Col c) {
   rect(0, 0, gW, GH, c);      // the copy clears for the NEXT frame, so paint this one
 }
 
+// 3D: a game sets the chip up for itself between these two
+void gfx_solid(float x, float y, float w, float h) {
+  const float kx = rmode->fbWidth / gW, ky = rmode->efbHeight / GH;
+  GX_SetViewport(x * kx, y * ky, w * kx, h * ky, 0, 1);
+  GX_SetScissor(x * kx, y * ky, w * kx, h * ky);
+}
+void gfx_flat(void) {
+  flat();
+  GX_SetViewport(0, 0, rmode->fbWidth, rmode->efbHeight, 0, 1);
+  GX_SetScissor(0, 0, rmode->fbWidth, rmode->efbHeight);
+  GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
+  Mtx m;
+  guMtxIdentity(m);
+  GX_LoadPosMtxImm(m, GX_PNMTX0);
+  GX_SetCurrentMtx(GX_PNMTX0);
+  mode = M_NONE; bound = NULL;
+  m[2][3] = -1;                                   // everything far away again
+  GX_LoadPosMtxImm(m, GX_PNMTX0); GX_SetColorUpdate(GX_FALSE); GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+  rect(0, 0, gW, GH, 0xffffffff);
+  m[2][3] = 0;
+  GX_LoadPosMtxImm(m, GX_PNMTX0); GX_SetColorUpdate(GX_TRUE); GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+}
+void gfx_grab(void *to, int w, int h, Col left) {  // the top left corner's reds become an I8 picture; what's left there is this colour
+  GX_SetCopyFilter(GX_FALSE, rmode->sample_pattern, GX_FALSE, rmode->vfilter);
+  GX_SetCopyClear((GXColor){left >> 24, left >> 16, left >> 8, 255}, GX_MAX_Z24);
+  GX_SetTexCopySrc(0, 0, w, h);
+  GX_SetTexCopyDst(w, h, GX_CTF_R8, GX_FALSE);
+  GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+  GX_CopyTex(to, GX_TRUE);
+  GX_PixModeSync();
+  GX_InvalidateTexAll();
+  GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
+}
+
 void gfx_end(void) {
   GX_DrawDone();
   GX_SetColorUpdate(GX_TRUE);
@@ -222,6 +261,12 @@ void gfx_clip(float y0, float y1) {
   float k = rmode->efbHeight / GH;
   if (y0 < 0) y0 = 0;
   GX_SetScissor(0, y0 * k, rmode->fbWidth, (y1 - y0) * k);
+}
+
+void gfx_clip_x(float x0, float x1) {
+  const float k = rmode->fbWidth / gW;
+  if (x0 < 0) x0 = 0;
+  GX_SetScissor(x0 * k, 0, (x1 - x0) * k, rmode->efbHeight);
 }
 
 // ---------- shapes ----------

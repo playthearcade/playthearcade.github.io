@@ -9,6 +9,7 @@
 #include "sproutart.h"
 #include "sproutgame.h"
 #include "sproutmusic.h"
+#include "tune.h"
 #include <math.h>
 #include <ogc/lwp_watchdog.h>
 #include <stdio.h>
@@ -564,7 +565,7 @@ static void dither(void) {
   mask_part(&t_dith[k], 0, 0, W, H, 0, 0, W / 8.0f, H / 4.0f, NIGHT);
 }
 static bool aims(void) { for (int i = 0; i < 4; i++) if (pads[i].ir) return true; return false; }
-static void leave(void) { leave_room(); if (N.lob) { chan_close(N.lob); N.lob = NULL; } sprout_music_end(); art_free(); left_ = true; input_sideways(false); input_sticks(false); ui_nav(true); scene_go(shop_home); }
+static void leave(void) { leave_room(); if (N.lob) { chan_close(N.lob); N.lob = NULL; } tune_end(); art_free(); left_ = true; input_sideways(false); input_sticks(false); ui_nav(true); scene_go(shop_home); }
 void sprout_scene(void) {
   static bool open;
   static u64 last;
@@ -584,7 +585,7 @@ void sprout_scene(void) {
   last = t;
   if (fabs(dt - 1 / 60.0) < .004) dt = 1 / 60.0;                   // a frame on a 60 Hz TV
   acc += dt > .1 ? .1 : dt;
-  net_frame(); sprout_music_frame();
+  net_frame(); tune_frame();
   const bool playing = (st == PLAY || st == INTRO || st == CLEAR) && !ui, edit = st == EDIT && !ui;
   input_sideways(!edit || !aims()); input_sticks(playing || (st == MAP && !ui)); ui_nav(typing || ui || !(playing || edit || st == MAP));
   if (playing || (st == MAP && !ui)) input_no_hands();

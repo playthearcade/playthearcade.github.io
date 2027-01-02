@@ -288,6 +288,18 @@ def webaudio(parts):
             i = int(at * 32000)
             s[i:i + n] += v * np.geomspace(vol, 8e-4, n)
             continue
+        if kind == 'hiss':                       # noise through a browser's low-pass filter that slides from f to the fifth number
+            v = np.random.default_rng(n).uniform(-1, 1, n)
+            w0 = 2 * np.pi * np.minimum(np.geomspace(f, max(40, slide), n), 15900) / 32000
+            c, al = np.cos(w0), np.sin(w0) / 2 / 10 ** .05
+            x1 = x2 = y1 = y2 = 0.0
+            for j in range(n):
+                y0 = ((1 - c[j]) * (v[j] / 2 + x1 + x2 / 2) + 2 * c[j] * y1 - (1 - al[j]) * y2) / (1 + al[j])
+                x2, x1, y2, y1 = x1, v[j], y1, y0
+                v[j] = y0
+            i = int(at * 32000)
+            s[i:i + n] += v * np.geomspace(vol, 1e-4, n)
+            continue
         if kind == 'noise':                      # a bang: noise through a low-pass filter that closes from f
             v = np.random.default_rng(n).uniform(-1, 1, n)
             k = 1 - np.exp(-2 * np.pi * np.geomspace(f, 120, n) / 32000)

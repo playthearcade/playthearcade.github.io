@@ -28,8 +28,13 @@ void gfx_pop(void);
 
 // draws into a square of n x n pixels on the side and reads it back as RGB. Only before anything else in the frame.
 void gfx_snap(int n, void (*draw)(void), u8 *rgb);
+void gfx_solid(float x, float y, float w, float h);      // 3D, here on the screen: a game sets the chip up itself from now
+void gfx_flat(void);                              // and back to 2D
+void gfx_grab(void *to, int w, int h, Col left);  // the picture in the top left corner, as I8 (its reds), and that corner is this colour again. Only before anything else in the frame
 void gfx_once(bool on);                           // what's drawn while this is on covers each spot once, however much of it overlaps: for see-through shapes made of several pieces
 void gfx_clip(float y0, float y1);                // only draw between these heights (0, GH: everywhere)
+
+void gfx_clip_x(float x0, float x1);               // or from here to there (gfx_clip ends this too)
 
 void rect(float x, float y, float w, float h, Col c);
 void vgrad(float x, float y, float w, float h, Col top, Col bot);

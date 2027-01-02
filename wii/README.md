@@ -78,11 +78,14 @@ the same daily challenge, and online games are played on both.
 Space Strike's pictures are drawn by the website's page with `INTER900=inter-900.woff2 node tools/spaceart.cjs
 path/to/space-strike/index.html assets/packs/space`; its rules are in `spacegame.c`.
 
+Cube Tower Defense's models, colours, units and pictures come from the website's page with `node tools/cubeart.cjs <page>
+assets/packs/cube source/cubedata.c source/cubedata.h`; its rules are in `cubegame.c`. Co-op and Versus are the website's own.
+
 The Stocks Game's emoji come from `node tools/emoji.cjs`; its rules, in `stockgame.c`, make the same market as the website's page.
 
 The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
 `desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`,
-`krill.c`, `uno.c`, `snake.c`, `stocks.c`, `space.c`, `sprout.c` (its panels and course maker in `sproutui.h`).
+`krill.c`, `uno.c`, `snake.c`, `stocks.c`, `space.c`, `cube.c` (its 3D in `cube3d.c`), `sprout.c` (its panels and course maker in `sproutui.h`).
 
 Sproutling's pictures are drawn by the website's page with `node tools/sproutart.cjs <page> assets/packs/sprout`, its worlds come from
 `node tools/sproutworlds.cjs <page>`, and its tunes are made on the Wii from the website's notes (`sproutmusic.c`).
