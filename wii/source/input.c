@@ -25,8 +25,8 @@ void input_init(void) {
   SYS_SetResetCallback(on_reset);
   WPAD_SetPowerButtonCallback(on_remote_power);
   static const u8 *const pic[4] = {hand1_bin, hand2_bin, hand3_bin, hand4_bin};
-  for (int i = 0; i < 4; i++) tex_load(&hand[i], pic[i], hand1_w, hand1_h, T_RGBA8);
-  tex_load(&shade, handshade_bin, handshade_w, handshade_h, T_I8);
+  for (int i = 0; i < 4; i++) tex_load(&hand[i], unz(pic[i]), hand1_w, hand1_h, T_RGBA8);
+  tex_load(&shade, unz(handshade_bin), handshade_w, handshade_h, T_I8);
   for (int i = 0; i < 4; i++) { pads[i].x = gW / 2; pads[i].y = GH / 2; hide[i] = 0; }
 }
 

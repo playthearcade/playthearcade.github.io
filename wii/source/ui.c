@@ -32,7 +32,7 @@ void ui_begin(void) {
 }
 int ui_over(float x, float y, float w, float h) {
   int m = 0;
-  for (int i = 0; i < 4; i++) if (pads[i].ptr && pads[i].x >= x + left && pads[i].x < x + left + w && pads[i].y >= y && pads[i].y < y + h) m |= 1 << i;
+  for (int i = 0; i < 4; i++) if (pads[i].ptr && pads[i].x >= x + left && pads[i].x < x + left + w && pads[i].y >= y && pads[i].y < y + h && pads[i].y >= gClip0 && pads[i].y < gClip1) m |= 1 << i;
   return m;
 }
 void ui_area(float x, float y, float w, float h) {

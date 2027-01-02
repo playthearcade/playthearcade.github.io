@@ -633,8 +633,8 @@ static void board_scene(const Rules *r, int which) {
     {0, pc_checkers_wp_bin, pc_checkers_wk_bin, 0, 0, 0, 0, pc_checkers_bp_bin, pc_checkers_bk_bin}};
   if (cur != which) {
     cur = which; R = r; gi = which;
-    for (int i = 1; i < 13; i++) if (art[which][i]) tex_load(&pcs[i], art[which][i], 80, 80, T_RGBA8);
-    tex_load(&wood[0], wood_light_bin, 64, 64, T_RGB565); tex_load(&wood[1], wood_dark_bin, 64, 64, T_RGB565);
+    for (int i = 1; i < 13; i++) if (art[which][i]) tex_load(&pcs[i], unz(art[which][i]), 80, 80, T_RGBA8);
+    tex_load(&wood[0], unz(wood_light_bin), 64, 64, T_RGB565); tex_load(&wood[1], unz(wood_dark_bin), 64, 64, T_RGB565);
     playing = typing = searching = false; vs = V_CPU; me_white = true;
     to_menu();
   }

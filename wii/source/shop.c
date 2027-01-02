@@ -39,7 +39,7 @@ static void layout(void) {
     y += TH + BOARD;
     i += n;
   }
-  for (int i = 0; i < ngames; i++) tex_load(&thumbs[i], games[i].thumb, 256, 144, T_RGB565);
+  for (int i = 0; i < ngames; i++) tex_load(&thumbs[i], unz(games[i].thumb), 256, 144, T_RGB565);
   bottom = y - 340;
 }
 
@@ -96,7 +96,9 @@ static void draw_case(float s, bool hot) {
     if (y > 500 || y < -170) continue;
     if (!r || row[r].shelf != row[r - 1].shelf) text(FM, 19, 42, y - 29, AL, INK, shelf_names[row[r].shelf]);
     ui_scrolled(s);
+    gClip1 = 394;                            // what the bar at the bottom covers can't be pressed
     draw_shelf(r, y, hot && y > 20 && y < 380);
+    gClip1 = GH;
   }
   ui_scrolled(0);
   if (s < 90) {

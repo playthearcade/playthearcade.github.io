@@ -1,5 +1,6 @@
 #include "gfx.h"
 #include "assets.h"
+#include <zlib.h>
 #include <malloc.h>
 #include <math.h>
 #include <stdarg.h>
@@ -131,7 +132,7 @@ void gfx_init(void) {
   guOrtho(proj, 0, GH, 0, gW, 0, 1);
 
   make_discs();
-#define FONT(F, n) font_load(F, n##_bin, n##_w, n##_h, n##_glyphs, n##_count, n##_px, n##_asc, n##_line)
+#define FONT(F, n) font_load(F, unz(n##_bin), n##_w, n##_h, n##_glyphs, n##_count, n##_px, n##_asc, n##_line)
   FONT(FS, font_s); FONT(FM, font_m); FONT(FL, font_l);
 }
 
@@ -228,6 +229,15 @@ void gfx_end(void) {
   gFrame++;
 }
 
+// A picture that's packed in the program, unpacked the first time it's needed
+const void *unz(const void *z) {
+  static struct { const void *z; void *d; } got[96]; static int n;
+  for (int i = 0; i < n; i++) if (got[i].z == z) return got[i].d;
+  uLongf len = *(const u32 *)z; void *d = memalign(32, (len + 31) & ~31);
+  if (!d || uncompress(d, &len, (const u8 *)z + 8, ((const u32 *)z)[1]) != Z_OK) { SYS_Report("a picture didn't unpack\n"); return d; }
+  DCFlushRange(d, len); if (n < 96) { got[n].z = z; got[n++].d = d; }
+  return d;
+}
 void tex_load(Tex *t, const void *data, int w, int h, TexFmt f) {
   static const u8 fmt[] = {GX_TF_I8, GX_TF_RGB565, GX_TF_RGBA8, 0, 0, GX_TF_IA8};
   t->w = w; t->h = h; t->pix = NULL;
@@ -257,15 +267,18 @@ void gfx_push(float ox, float oy, float s, float a) {
 }
 void gfx_pop(void) { if (sp) sp--; }
 
+float gClip0, gClip1 = GH;
 void gfx_clip(float y0, float y1) {
   float k = rmode->efbHeight / GH;
   if (y0 < 0) y0 = 0;
+  gClip0 = y0; gClip1 = y1;
   GX_SetScissor(0, y0 * k, rmode->fbWidth, (y1 - y0) * k);
 }
 
 void gfx_clip_x(float x0, float x1) {
   const float k = rmode->fbWidth / gW;
   if (x0 < 0) x0 = 0;
+  gClip0 = 0; gClip1 = GH;
   GX_SetScissor(x0 * k, 0, (x1 - x0) * k, rmode->efbHeight);
 }
 

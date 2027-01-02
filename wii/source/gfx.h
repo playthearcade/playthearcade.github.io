@@ -18,6 +18,7 @@ void gfx_init(void);
 void gfx_begin(Col clear);
 void gfx_end(void);
 
+const void *unz(const void *z);                      // what assets.py packed (thumb_…, pc_…, wood_…, hand…, font_…), unpacked once and kept
 void tex_load(Tex *t, const void *data, int w, int h, TexFmt f);
 Col  alpha(Col c, float a);                       // the same colour, a times as solid
 Col  lerpc(Col a, Col b, float t);
@@ -33,6 +34,7 @@ void gfx_flat(void);                              // and back to 2D
 void gfx_grab(void *to, int w, int h, Col left);  // the picture in the top left corner, as I8 (its reds), and that corner is this colour again. Only before anything else in the frame
 void gfx_once(bool on);                           // what's drawn while this is on covers each spot once, however much of it overlaps: for see-through shapes made of several pieces
 void gfx_clip(float y0, float y1);                // only draw between these heights (0, GH: everywhere)
+extern float gClip0, gClip1;                          // where that is now: nothing outside it can be pressed (ui_over)
 
 void gfx_clip_x(float x0, float x1);               // or from here to there (gfx_clip ends this too)
 

@@ -1,15 +1,15 @@
 {
- "version": 8,
- "build": 10,
- "notes": "Three more games: Sproutling with its course maker, gallery and online co-op, the Stocks Game with the website's daily market, and Space Strike for up to four players.",
+ "version": 9,
+ "build": 11,
+ "notes": "Three big games: Card Royale with online battles, 2v2, clans and a split screen for two people on one Wii, Cube Tower Defense with co-op and Versus, and Russian Roulette with both its modes online. Also fixes silent sounds in Snake Rush and presses behind the bottom bar.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 11547264,
-  "sha256": "fcf7685f6199f4dd96779b454dc721e90716e69aae2e710dbd9bb22f06a4f7b9"
+  "size": 14507200,
+  "sha256": "8fca81cf806c3677ec033b40fff3fed1979a9cdb89a606f5663095b034a7ab31"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 10607296,
-  "sha256": "900f059316088e0d39541ff05de07cdc1b6ba325213e6cc6dd1df0333ddd40d5"
+  "size": 13567232,
+  "sha256": "728f90e7603ecd8764d0b9707c826185692db6f49c6679125eeed20217d0ad34"
  }
 }

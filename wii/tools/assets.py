@@ -65,8 +65,10 @@ def ia8(img):
     return tiles(k.astype(np.uint16) << 8 | i.astype(np.uint16), 4, 4).astype('>u2').tobytes()
 
 
-def tex(name, img, fmt):
-    emit(name, {'I8': i8, 'RGB565': rgb565, 'RGBA8': rgba8}[fmt](img))
+def tex(name, img, fmt):                                       # packed: unz() in gfx.c gives the picture
+    d = {'I8': i8, 'RGB565': rgb565, 'RGBA8': rgba8}[fmt](img)
+    z = zlib.compress(d, 9)
+    emit(name, struct.pack('>2I', len(d), len(z)) + z)
     head.append(f'#define {name}_w {img.width}\n#define {name}_h {img.height}')
 
 
