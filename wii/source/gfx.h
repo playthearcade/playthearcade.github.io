@@ -56,6 +56,7 @@ void tex_pieces(Tex *t, const Quad *p, int n);               // many parts of on
 void duo_pieces(Tex *t, const Quad *p, int n, Col light);    // the same of a T_IA8 picture, c being its dark colour
 void tex_pal(Tex *t, const void *sheet, bool repeat);         // pixel art from a pack (a .pal picture), made twice the size so it stays sharp. Not once something's been drawn in this frame
 void tex_pal_free(Tex *t);
+void tex_ci8(Tex *t, const void *px, const void *pal, int w, int h);      // a picture of 256 colours already in the Wii's order, with its palette (RGB5A3); both stay where they are
 void tex_tile(Tex *t, bool sharp);                            // a loaded picture starts again past its edges
 void mask_part(Tex *t, float x, float y, float w, float h, float s0, float t0, float s1, float t1, Col c);   // part of one (0 to 1)
 void mask_draw(Tex *t, float x, float y, float w, float h, Col c);   // an I8 texture, as a stencil of colour c

@@ -17,15 +17,19 @@ static void fail(j_common_ptr c) { longjmp(((Err *)c->err)->out, 1); }
 static void quiet(j_common_ptr c) {}
 
 // the picture as rows of RGB, no bigger than about `big` either way
+static u8 *unjpeg(u8 *jpg, size_t len, int big, int *w, int *h);
 static u8 *decode(const char *url, int big, int *w, int *h) {
   if (!url || strncmp(url, PREFIX, sizeof PREFIX - 1)) return NULL;
   url += sizeof PREFIX - 1;
   size_t n = strlen(url), len = 0;
   if (n > 90000) return NULL;
   u8 *jpg = malloc(n / 4 * 3 + 4);
-  u8 *volatile rgb = NULL;
   if (!jpg) return NULL;
   if (mbedtls_base64_decode(jpg, n / 4 * 3 + 4, &len, (const u8 *)url, n) || len < 100) { free(jpg); return NULL; }
+  return unjpeg(jpg, len, big, w, h);
+}
+static u8 *unjpeg(u8 *jpg, size_t len, int big, int *w, int *h) {      // jpg is let go of
+  u8 *volatile rgb = NULL;
   struct jpeg_decompress_struct c;
   Err e;
   c.err = jpeg_std_error(&e.m);
@@ -60,26 +64,34 @@ static Pic *make(int w, int h, int bpp, TexFmt f) {
   tex_load(&p->t, p->data, w, h, f);
   return p;
 }
-Pic *pic_poster(const char *url) {
+static void to565(u16 *o, const u8 *rgb, int w, int W, int H) {      // dithered, and in the 4 x 4 blocks the Wii's textures are made of
   static const s8 bayer[16] = {-8, 0, -6, 2, 4, -4, 6, -2, -5, 3, -7, 1, 7, -1, 5, -3};
+  for (int y = 0; y < H; y += 4) for (int x = 0; x < W; x += 4) for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    const u8 *s = rgb + ((y + j) * w + x + i) * 3;
+    int b = bayer[j * 4 + i], c[3];
+    for (int k = 0; k < 3; k++) { c[k] = s[k] + (k == 1 ? b / 4 : b / 2); c[k] = c[k] < 0 ? 0 : c[k] > 255 ? 255 : c[k]; }
+    *o++ = (c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3;
+  }
+}
+Pic *pic_poster(const char *url) {
   int w, h;
   u8 *rgb = decode(url, 400, &w, &h);
   if (!rgb) return NULL;
-  int W = w & ~3, H = h & ~3;                  // the Wii's textures are made of 4 x 4 blocks
+  int W = w & ~3, H = h & ~3;
   Pic *p = make(W, H, 2, T_RGB565);
-  if (p) {
-    u16 *o = p->data;
-    for (int y = 0; y < H; y += 4) for (int x = 0; x < W; x += 4) for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
-      const u8 *s = rgb + ((y + j) * w + x + i) * 3;
-      int b = bayer[j * 4 + i], c[3];
-      for (int k = 0; k < 3; k++) { c[k] = s[k] + (k == 1 ? b / 4 : b / 2); c[k] = c[k] < 0 ? 0 : c[k] > 255 ? 255 : c[k]; }
-      *o++ = (c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3;
-    }
-    DCFlushRange(p->data, p->bytes);
-  }
+  if (p) { to565(p->data, rgb, w, W, H); DCFlushRange(p->data, p->bytes); }
   free(rgb);
   return p;
 }
+static void *field_mem;
+bool pic_field(Tex *t, const void *jpg, int len) {
+  int w, h; u8 *j = malloc(len); if (!j) return false; memcpy(j, jpg, len);
+  u8 *rgb = unjpeg(j, len, 1024, &w, &h); if (!rgb) return false;
+  const int W = w & ~3, H = h & ~3; GX_DrawDone(); free(field_mem); u16 *o = field_mem = memalign(32, W * H * 2);
+  if (o) { to565(o, rgb, w, W, H); DCFlushRange(o, W * H * 2); tex_load(t, o, W, H, T_RGB565); GX_InvalidateTexAll(); }
+  free(rgb); return o != NULL;
+}
+void pic_field_free(Tex *t) { free(field_mem); field_mem = NULL; t->w = 0; }
 Pic *pic_avatar(const char *url) {
   enum { N = 64 };
   int w, h;

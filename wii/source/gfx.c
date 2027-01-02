@@ -446,6 +446,12 @@ void tex_pal(Tex *t, const void *sheet, bool rep) {
   GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
   GX_InvalidateTexAll();
 }
+void tex_ci8(Tex *t, const void *px, const void *pal, int w, int h) {
+  t->w = w; t->h = h; t->pix = (void *)px;
+  GX_InitTlutObj(&t->lut, (void *)pal, GX_TL_RGB5A3, 256);
+  GX_InitTexObjCI(&t->obj, (void *)px, w, h, GX_TF_CI8, GX_CLAMP, GX_CLAMP, GX_FALSE, GX_TLUT0);
+  GX_InitTexObjFilterMode(&t->obj, GX_LINEAR, GX_LINEAR);
+}
 void tex_tile(Tex *t, bool sharp) { GX_InitTexObjWrapMode(&t->obj, GX_REPEAT, GX_REPEAT); if (sharp) GX_InitTexObjFilterMode(&t->obj, GX_NEAR, GX_NEAR); }
 void tri3(const float p[3][2], const Col c[3]) {
   use(M_PLAIN, NULL);
