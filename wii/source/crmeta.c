@@ -22,7 +22,7 @@ const char *const crEmoteHow[EMOTES] = {[E_LAUGH] = ST, [E_CRY] = ST, [E_ANGRY] 
 int emote_ix(const char *k) { for (int i = 0; i < EMOTES; i++) if (!strcmp(crEmotes[i].k, k)) return i; return -1; }
 enum { SK_STONE, SK_SAND, SK_FROST, SK_FOREST, SK_DUSK, SK_MARBLE, SK_CANDY };
 const char *const crSkinId[SKINS] = {"stone", "sand", "frost", "forest", "dusk", "marble", "candy"}, *const crSkinName[SKINS] = {"Classic Stone", "Desert Sandstone", "Frost Fort", "Mossy Keep", "Obsidian Spire", "Royal Marble", "Candy Castle"};
-const char *const crSkinHow[SKINS] = {"Starter skin", "Reach Sunbaked Bowl (Arena 4)", "Reach Frostspire (Arena 8)", "Win 25 battles", "Season road reward", "Reach Starfall Summit", "Shop: 300 gems"};
+const char *const crSkinHow[SKINS] = {"Starter skin", "Reach Arena 4", "Reach Arena 8", "Win 25 battles", "Season road reward", "Reach Arena 11", "Shop: 300 gems"};
 const MastT crMast[CR_MAST] = {{"Play it 10 times", 10, 50, 0, 'p'}, {"Win 5 battles with it in your deck", 5, 100, 0, 'w'}, {"Play it 60 times", 60, 200, 5, 'p'}, {"Win 3 battles with three crowns with it in your deck", 3, 300, 0, 't'}, {"Win 30 battles with it in your deck", 30, 600, 20, 'w'}};
 const struct SeasonT crSeason[CR_SEASON] = {{20, 100, 0, -1, -1, -1}, {60, 0, 0, C_SILVER, -1, -1}, {120, 0, 10, -1, -1, -1}, {200, 0, 0, -1, E_PARTY, -1}, {300, 0, 0, C_GOLD, -1, -1}, {420, 400, 0, -1, -1, -1}, {560, 0, 25, -1, -1, -1}, {720, 0, 0, C_MAGIC, -1, -1},
   {900, 0, 0, -1, -1, SK_DUSK}, {1100, 1000, 0, -1, -1, -1}, {1350, 0, 0, C_GIANT, -1, -1}, {1600, 0, 0, C_LEGEND, -1, -1}};

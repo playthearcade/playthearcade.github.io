@@ -1,4 +1,5 @@
 // Card Royale: everything a battle can start from, online or not, and the quests, season, clan, replays and leaderboard windows.
+#include <gccore.h>
 #include "crmenu.h"
 #include <math.h>
 #include <stdio.h>
@@ -37,7 +38,11 @@ static void s_wait(void) {
   if (w_limit && s > w_limit && st != CN_FOUND) { cr_net_cancel(); duo_offline(); return; } ui_first(); if (cbtn(cx - 75, b.y + b.h - 44, 150, 42, CB_RED, true, "Cancel") || any.down & (B_B | B_1)) { any.down = 0; cr_net_cancel(); scr_close(); }
 }
 static void wait_for(const char *q, bool duo, const char *title, const char *sub, const char *code, float limit) { CrProf b[2]; if (duo) duo_bots(b, 2); snprintf(w_title, sizeof w_title, "%s", title); snprintf(w_sub, sizeof w_sub, "%s", sub); snprintf(w_code, sizeof w_code, "%s", code); w_limit = limit; w_duo = duo; cr_net_search(q, duo ? K_DUO : K_FRIENDLY, duo ? b : NULL); scr_open(s_wait); }
-static void mk_code(char *c) { static const char A[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; u8 r[5]; rand_bytes(r, 5); for (int i = 0; i < 5; i++) c[i] = A[r[i] % 31]; c[5] = 0; }
+static void mk_code(char *c) { static const char A[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; u8 r[5]; rand_bytes(r, 5); for (int i = 0; i < 5; i++) c[i] = A[r[i] % 31]; c[5] = 0;
+#ifdef TRACE
+  SYS_Report("CODE %s\n", c);
+#endif
+}
 static bool clean(const char *s, char *o, int n) { int k = 0; for (; *s && k < n; s++) { char c = *s; if (c >= 'a' && c <= 'z') c -= 32; if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) o[k++] = c; } o[k] = 0; if (k < n) say_("Codes have %d letters and numbers", n); return k == n; }
 static void fr_code(const char *c, bool made) { char q[24]; snprintf(q, sizeof q, "cr-fr-%s", c); wait_for(q, false, "Friendly Battle", made ? "Send this code to your friend. The battle starts when they join." : "Joining your friend…", made ? c : "", 0); }
 static void fr_typed(const char *s) { char c[8]; if (clean(s, c, 5)) fr_code(c, false); } static void duo_typed(const char *s) { char c[8], q[24]; if (!clean(s, c, 5)) return; snprintf(q, sizeof q, "cr-duo-%s", c); wait_for(q, true, "2v2 with a friend", "Joining your friend…", "", 0); }

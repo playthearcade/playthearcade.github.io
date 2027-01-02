@@ -263,15 +263,16 @@ int ui_dialog(const char *title, const char *body, const char *b0, const char *b
 }
 
 // ---------- the keyboard ----------
-static struct { char title[48], s[204]; int max, page; KbMode m; } kb;
+static struct { char title[48], s[204]; int max, page; KbMode m;   u32 at; } kb;
 
 void kb_open(const char *t, const char *init, int max, KbMode m) {
   memset(&kb, 0, sizeof kb);
   snprintf(kb.title, sizeof kb.title, "%s", t);
   snprintf(kb.s, sizeof kb.s, "%s", init);
-  kb.max = max; kb.m = m; kb.page = m == KB_CODE ? 1 : 0;
+  kb.at = gFrame; kb.max = max; kb.m = m; kb.page = m == KB_CODE ? 1 : 0;
 }
 int kb_frame(char *out) {
+  if (kb.at == gFrame) { for (int i = 0; i < 4; i++) pads[i].down = pads[i].repeat = 0; any.down = any.repeat = 0; }      // the press that opened it isn't for its keys
   static const char *const rows[3][4] = {
     {"1234567890", "qwertyuiop", "asdfghjkl_", "zxcvbnm.-'"},
     {"1234567890", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM.-'"},

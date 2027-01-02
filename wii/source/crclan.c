@@ -1,3 +1,4 @@
+#include <gccore.h>
 #include "crclan.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +25,11 @@ static void line(const char *n, const char *t, double at, const char *id) {
   if (clan.nchat == CLAN_CHAT) memmove(clan.chat, clan.chat + 1, --clan.nchat * sizeof *clan.chat); int i = clan.nchat++; while (i > 0 && clan.chat[i - 1].at > at) { clan.chat[i] = clan.chat[i - 1]; i--; }
   snprintf(clan.chat[i].n, 20, "%s", n); snprintf(clan.chat[i].t, 200, "%s", t); snprintf(clan.chat[i].id, 36, "%s", id); clan.chat[i].at = at;
 }
-static void begin(const char *tag, const char *name, int badge) { memset(&clan, 0, sizeof clan); clan.magic = MAGIC; strcpy(clan.tag, tag); snprintf(clan.name, sizeof clan.name, "%s", name); clan.badge = badge; crClanOn = true; }
+static void begin(const char *tag, const char *name, int badge) { memset(&clan, 0, sizeof clan); clan.magic = MAGIC; strcpy(clan.tag, tag); snprintf(clan.name, sizeof clan.name, "%s", name); clan.badge = badge; crClanOn = true;
+#ifdef TRACE
+  SYS_Report("CODE %s\n", tag);
+#endif
+}
 void clan_make(const char *name, int badge) {
   static const char A[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; char t[8], n[24], b[120]; u8 r[6]; rand_bytes(r, 6); for (int i = 0; i < 6; i++) t[i] = A[r[i] % 31]; t[6] = 0; tidy(n, sizeof n, name, 20); begin(t, n, badge);
   snprintf(b, sizeof b, "You made %s. Share the tag #%s so friends can join!", clan.name, t); line("", b, net_now(), "s0"); keep();
