@@ -40,7 +40,7 @@ $(B)/stub.o: source/stub.S
 $(B)/%.o: source/%.c $(wildcard source/*.h) | $(B)/gen/assets.s
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(CFLAGS) -c $< -o $@
 $(B)/stockgame.o $(B)/snakegame.o $(B)/sproutgame.o $(B)/cubegame.o $(B)/crsim.o: CFLAGS += -ffp-contract=off          # the same sums as a browser does
-$(B)/crdraw.o $(B)/crfight.o $(B)/crnet.o $(B)/crmeta.o $(B)/crmenu.o $(B)/crclan.o: CFLAGS += -Wno-misleading-indentation
+$(B)/crdraw.o $(B)/crfight.o $(B)/crnet.o $(B)/crmeta.o $(B)/crmenu.o $(B)/crclan.o $(B)/crmodes.o: CFLAGS += -Wno-misleading-indentation
 $(B)/update.o $(B)/the-arcade.wad: Makefile             # they carry the version
 $(B)/tls/%.o: $(MBEDTLS)/library/%.c source/mbedtls_config.h
 	@mkdir -p $(B)/tls

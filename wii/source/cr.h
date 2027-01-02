@@ -49,7 +49,9 @@ enum { CF_COST = 1, CF_NAME = 2, CF_GREY = 4, CF_SEL = 8, CF_PALE = 16 };
 float card_(int ix, float x, float y, float w, int flags);                               // returns its height
 extern const Col crRar[4][2], crRarTag[4];
 enum { EM_LAUGH, EM_CRY, EM_ANGRY, EM_THUMB, EM_COOL, EM_CLAP, EM_FIRE, EM_THINK, EM_SLEEP, EM_PARTY, EM_SHOCK, EM_CROWN, EM_HEART, EM_MUSCLE, EM_GHOST, EM_DRAGON, EM_STAR, EM_SHIELD, EM_SWORD,
-  EI_SHOP, EI_CARDS, EI_BATTLE, EI_ROAD, EI_STATS, EI_DUO, EI_CUP, EI_FRIEND, EI_AIM, EI_TV, EI_CLAN, EI_QUEST, EI_GIFT, EI_REPLAY, EI_GEAR, EI_LEARN, EI_ICE, EI_TIP, EI_LOCK, EI_STAR, EI_FIRE, EI_WAIT };
+  EI_SHOP, EI_CARDS, EI_BATTLE, EI_ROAD, EI_STATS, EI_DUO, EI_CUP, EI_FRIEND, EI_AIM, EI_TV, EI_CLAN, EI_QUEST, EI_GIFT, EI_REPLAY, EI_GEAR, EI_LEARN, EI_ICE, EI_TIP, EI_LOCK, EI_STAR, EI_FIRE, EI_WAIT,
+  EI_LION, EI_EAGLE, EI_WOLF, EI_BOLT, EI_CLOVER, EI_MEDAL, EI_MIRROR, EI_DRAW, EI_DATE, EI_WAY, EI_PAD, EI_HELP, EI_LOG, EI_SMILE, EI_WATCH };
+#define snd cr_snd                                // (Russian Roulette has one too)
 void snd(const char *s);                           // one of the game's sounds, if they're on
 void snd_gate(const char *s, int ms);              // not again for that long
 double secs(void);

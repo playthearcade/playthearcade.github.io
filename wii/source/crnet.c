@@ -62,7 +62,7 @@ json_t *cr_ev_json(const CrEv *e) {
 static const char *keep(const char *s) { static char *k[96]; static int n; for (int i = 0; i < n; i++) if (!strcmp(k[i], s)) return k[i]; if (n == 96 || strlen(s) > 20) return ""; return k[n++] = strdup(s); }
 bool cr_ev_read(json_t *j, CrEv *e) {
   const char *n = str(j, "e"); int k = 0; while (k < 20 && strcmp(EV[k], n)) k++; if (k == 20) return false;
-  memset(e, 0, sizeof *e); e->e = k; e->s = num(j, "s") != 0; e->x = num(j, "x"); e->y = num(j, "y"); e->r = fmin(12, num(j, "r")); e->id = num(j, k == CE_BEAM || k == CE_HIT ? "a" : k == CE_PROJ ? "from" : "id"); e->tg = num(j, "tg"); e->n = num(j, "n"); e->lvl = lim(num(j, "lvl"), 0, 2); e->air = num(j, "air") != 0; e->king = num(j, "king") != 0; e->q = num(j, "q") != 0; e->w = num(j, "w");
+  memset(e, 0, sizeof *e); e->e = k; e->s = num(j, "s") != 0; if (k == CE_PLAY) e->tick = num(j, "k"); e->x = num(j, "x"); e->y = num(j, "y"); e->r = fmin(12, num(j, "r")); e->id = num(j, k == CE_BEAM || k == CE_HIT ? "a" : k == CE_PROJ ? "from" : "id"); e->tg = num(j, "tg"); e->n = num(j, "n"); e->lvl = lim(num(j, "lvl"), 0, 2); e->air = num(j, "air") != 0; e->king = num(j, "king") != 0; e->q = num(j, "q") != 0; e->w = num(j, "w");
   if (!(fabsf(e->x) < 60) || !(fabsf(e->y) < 60)) return false;
   if (k == CE_PLAY || k == CE_SPELL || k == CE_DIE) { const int c = cr_card(str(j, "c")); if (c < 0) return false; e->c = c; }
   if (k == CE_PROJ) { e->tx = num(j, "tx"); e->ty = num(j, "ty"); e->r = lim(num(j, "spd"), 1, 60); e->d = num(j, "lob"); } else if (k == CE_SPELL) { e->tx = num(j, "sx"); e->ty = num(j, "sy"); e->d = num(j, "d"); }
