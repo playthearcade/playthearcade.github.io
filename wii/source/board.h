@@ -1,0 +1,15 @@
+#pragma once
+void chess_scene(void);
+void checkers_scene(void);
+void tris_scene(void);
+void g2048_scene(void);
+void krill_scene(void);
+void uno_scene(void);
+void snake_scene(void);
+void stocks_scene(void);
+void space_scene(void);
+void sprout_scene(void);
+void cube_scene(void);
+void rr_scene(void);
+void cr_scene(void);
+void gyla_scene(void);

@@ -1,0 +1,15 @@
+{
+ "version": 10,
+ "build": 12,
+ "notes": "Gamble Your Life Away: the website's whole casino, with all 44 games, the cigarettes, the last spin and the all-time leaderboard. Signed in, your money is the same here and on the website. With a remote held sideways, 2 works from the first press.",
+ "wad": {
+  "file": "the-arcade.wad",
+  "size": 16292352,
+  "sha256": "55b4a9145350a51d23fd09cfed72004b62168026edd418375f3507524849daa3"
+ },
+ "dol": {
+  "file": "boot.dol",
+  "size": 15352384,
+  "sha256": "74183c00b41d5bb6ce5686188b2b7b5e5b92afb2be337048bb2731ea051be6ea"
+ }
+}
