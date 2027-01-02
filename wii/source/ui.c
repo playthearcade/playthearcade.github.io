@@ -11,7 +11,7 @@ static struct { u32 id; float t; int seen; } hot[48];
 static u32 under[4], was_under[4];
 static struct { float x, y, w, h; } area[96];
 static int nareas, first;
-static bool nav = true, blocked, refocus, padded[4];      // padded: this hand was put where it is by the D-pad
+static bool nav = true, blocked, refocus, padded[4], again[4];      // padded: this hand was put where it is by the D-pad; again: it was hidden when its button was pressed, which counts now
 static float scrolled, left;
 static u32 modal;
 
@@ -27,6 +27,7 @@ void ui_block(bool on) { blocked = on; }
 void ui_begin(void) {
   memcpy(was_under, under, sizeof under);
   memset(under, 0, sizeof under);
+  for (int i = 0; i < 4; i++) if (again[i]) { again[i] = false; pads[i].down |= pads[i].remote ? B_2 : B_A; }
   nareas = 0; first = -1; blocked = false; scrolled = left = 0;
   for (int i = 0; i < 48; i++) if (hot[i].id && hot[i].seen < (int)gFrame - 2) hot[i].id = 0;
 }
@@ -64,6 +65,12 @@ void ui_end(void) {
     Pad *p = &pads[i];
     if (p->ir || (p->stick && p->ptr && (p->sx || p->sy) && !(p->held & (B_UP | B_DOWN | B_LEFT | B_RIGHT)))) padded[i] = false;
     if (refocus && nareas && padded[i] && p->ptr) { int k = first < 0 ? 0 : first; input_warp(i, area[k].x + area[k].w / 2, area[k].y + area[k].h / 2); continue; }
+    int on = -1;
+    if (padded[i]) for (int k = 0; k < nareas && on < 0; k++) if (p->x >= area[k].x && p->x < area[k].x + area[k].w && p->y >= area[k].y && p->y < area[k].y + area[k].h) on = k;
+    if (!p->ptr && nareas && p->down & (p->remote ? B_2 : B_A | B_2)) {             // a press brings a hidden hand back; if it was on a button, that's pressed too
+      again[i] = on >= 0; if (on < 0) { on = first < 0 ? 0 : first; p->x = area[on].x + area[on].w / 2; p->y = area[on].y + area[on].h / 2; }
+      padded[i] = true; input_warp(i, p->x, p->y); continue;
+    }
     u32 d = p->repeat & (B_UP | B_DOWN | B_LEFT | B_RIGHT);
     if (!d || p->ir || !nareas) continue;
     float dx = d & B_RIGHT ? 1 : d & B_LEFT ? -1 : 0, dy = d & B_DOWN ? 1 : d & B_UP ? -1 : 0, best = 1e9f;
@@ -71,7 +78,7 @@ void ui_end(void) {
     for (int k = 0; k < nareas; k++) {
       float cx = area[k].x + area[k].w / 2 - p->x, cy = area[k].y + area[k].h / 2 - p->y;
       float along = cx * dx + cy * dy, side = fabsf(cx * dy) + fabsf(cy * dx);
-      if (!p->ptr) { along = 1; side = k == first ? -1 : k; }               // the first press picks the button to start on
+      if (!p->ptr && on < 0) { along = 1; side = k == first ? -1 : k; }               // the first press picks the button to start on
       else if (along < 6 || (p->x >= area[k].x && p->x < area[k].x + area[k].w && p->y >= area[k].y && p->y < area[k].y + area[k].h)) continue;
       float s = along + side * 2.2f;
       if (s < best) { best = s; to = k; }

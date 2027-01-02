@@ -43,6 +43,7 @@ Sproutling runs with the +Control Pad or a stick, jumps with A (2 when sideways)
 in its course maker A places, B erases and − opens the blocks.
 Card Royale: point at a card and press A, then A where it should go (or hold A and drag it); with a remote held sideways, a Classic or a GameCube controller, the pad or stick moves the spot, 1, L, R or B changes the card, and 2 or A places it. − is for emotes and + for the menu.
 Russian Roulette: point at a choice, or pick it with the +Control Pad, and press A; to pull the trigger, hold A until the ring is full.
+With nothing pointed at the TV, the first press of 2 (or A on a controller) brings the hand up on the main button; the next one presses it.
 Gamble Your Life Away: point at a game and press A to sit down; B stands up, + or HOME opens the menu, and holding B (or a stick) looks around. Without pointing, the pad moves the hand from button to button. Signed in, its money is the account's, the same as on the website.
 
 ## Settings
