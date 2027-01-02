@@ -3,7 +3,7 @@
 The Arcade as a Wii channel: shelves of games, with Chess, Checkers, UNO! and Snake Rush playable online against people on the website,
 Krill Dive with the website's own daily dive, leaderboard (earlier days too) and lobbies, the Stocks Game with the website's daily
 market, Card Royale with ranked battles, 2v2, clans, replays and a split screen for two people on one Wii, Space Strike, Sproutling with its course maker, gallery and online co-op, Cube Tower Defense with co-op and Versus, Russian Roulette with both its modes and up to
-three players online, Blocktris, 2048, Social with friends and private
+three players online, Gamble Your Life Away with all 44 of its casino games, Blocktris, 2048, Social with friends and private
 messages, and the Global chat. Native C for the Wii; it talks to the same Cloudflare server as the website.
 
 It's part of who's online on the website: it shows how many people are on The Arcade and what they're playing, and the website's
@@ -43,6 +43,7 @@ Sproutling runs with the +Control Pad or a stick, jumps with A (2 when sideways)
 in its course maker A places, B erases and − opens the blocks.
 Card Royale: point at a card and press A, then A where it should go (or hold A and drag it); with a remote held sideways, a Classic or a GameCube controller, the pad or stick moves the spot, 1, L, R or B changes the card, and 2 or A places it. − is for emotes and + for the menu.
 Russian Roulette: point at a choice, or pick it with the +Control Pad, and press A; to pull the trigger, hold A until the ring is full.
+Gamble Your Life Away: point at a game and press A to sit down; B stands up, + or HOME opens the menu, and holding B (or a stick) looks around. Without pointing, the pad moves the hand from button to button. Signed in, its money is the account's, the same as on the website.
 
 ## Settings
 
@@ -88,11 +89,15 @@ Card Royale's units, towers, cards, arenas and chests are drawn by the website's
 Russian Roulette's room, people, guns, hands, light and sounds come from the website's page with `node tools/rrart.cjs <page> assets/packs/rr
 source/rrdata.c source/rrdata.h`; `rrgame.c` is its script, `rrnet.c` its online tables (the website's own) and `rr3d.c` its picture.
 
+Gamble Your Life Away is the website's own page: `tools/gylaart.py <page> assets/packs/gyla` takes its casino, games and rules out of it, puts stand-ins for
+the browser before them (`tools/gyla/before.js`) and the panels, menus and controls for a TV after them (`after.js`), and adds its fonts' outlines, emoji and sounds.
+On the Wii that code runs in QuickJS (`quickjs/`), and draws through `gycv.c` (canvases) and `gy3d.c` (the 3D); `gyjs.c` joins them up and `gysync.c` keeps the save with the account.
+
 The Stocks Game's emoji come from `node tools/emoji.cjs`; its rules, in `stockgame.c`, make the same market as the website's page.
 
 The pointer is drawn by `tools/hand.py`, the tile by `tools/banner.py`. The screens: `shop.c` shelves, game page and settings,
 `desk.c` the desktop look, `social.c`, `chat.c`, `board.c` chess and checkers, `puzzles.c`,
-`krill.c`, `uno.c`, `snake.c`, `stocks.c`, `space.c`, `cube.c` (its 3D in `cube3d.c`), `rr.c`, `sprout.c` (its panels and course maker in `sproutui.h`).
+`krill.c`, `uno.c`, `snake.c`, `stocks.c`, `space.c`, `cube.c` (its 3D in `cube3d.c`), `rr.c`, `sprout.c` (its panels and course maker in `sproutui.h`), `gyla.c`.
 
 Sproutling's pictures are drawn by the website's page with `node tools/sproutart.cjs <page> assets/packs/sprout`, its worlds come from
 `node tools/sproutworlds.cjs <page>`, and its tunes are made on the Wii from the website's notes (`sproutmusic.c`).
@@ -103,6 +108,6 @@ The Wii's clock is often wrong, so certificates are checked for who issued them 
 
 ## Credits
 
-M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush and Card Royale, and Inter in the Stocks Game and Space Strike, and Press Start 2P in Sproutling, and Barlow in Russian Roulette (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush, Card Royale and the Stocks Game
+M PLUS Rounded 1c, and Lilita One and Nunito in Snake Rush and Card Royale, and Inter in the Stocks Game and Space Strike, and Press Start 2P in Sproutling, and Barlow in Russian Roulette and Gamble Your Life Away, and Russo One in the latter (SIL Open Font License, `assets/fonts/OFL*.txt`), Noto Color Emoji in Snake Rush, Card Royale, Gamble Your Life Away and the Stocks Game
 (Apache 2.0 and SIL Open Font License), libogc and libfat (zlib-style licences), Mbed TLS
-(Apache 2.0), jansson (MIT), libjpeg-turbo (IJG and BSD). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.
+(Apache 2.0), jansson (MIT), QuickJS by Fabrice Bellard and Charlie Gordon (MIT, in each of its files), libjpeg-turbo (IJG and BSD). The tile's file layout follows the Homebrew Channel's. Not made or endorsed by Nintendo.

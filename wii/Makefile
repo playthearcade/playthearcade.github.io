@@ -8,11 +8,11 @@ DEFS    ?=
 VERSION ?= 9
 BUILD   ?= 11
 CFLAGS  := -O2 -g -Wall -Wno-format-truncation -ffunction-sections -fdata-sections $(MACHDEP) -I$(LIBOGC_INC) -I$(PORTLIBS_PATH)/ppc/include -I$(PORTLIBS_PATH)/wii/include \
-           -I$(MBEDTLS)/include -Isource -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' -DAPP_VERSION=$(VERSION) -DAPP_BUILD=$(BUILD) $(DEFS)
+           -I$(MBEDTLS)/include -Isource -Iquickjs -I$(B)/gen -DMBEDTLS_CONFIG_FILE='"mbedtls_config.h"' -DAPP_VERSION=$(VERSION) -DAPP_BUILD=$(BUILD) $(DEFS)
 LDFLAGS := -g $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$@.map
 LIBS    := -L$(PORTLIBS_PATH)/ppc/lib -L$(PORTLIBS_PATH)/wii/lib -L$(LIBOGC_LIB) -ljansson -ljpeg -lz -lfat -lwiiuse -lbte -lasnd -logc -lm
 SRC     := $(wildcard source/*.c)
-OBJ     := $(SRC:source/%.c=$(B)/%.o) $(patsubst $(MBEDTLS)/library/%.c,$(B)/tls/%.o,$(wildcard $(MBEDTLS)/library/*.c)) $(B)/gen/assets.o
+OBJ     := $(SRC:source/%.c=$(B)/%.o) $(patsubst $(MBEDTLS)/library/%.c,$(B)/tls/%.o,$(wildcard $(MBEDTLS)/library/*.c)) $(patsubst quickjs/%.c,$(B)/js/%.o,$(wildcard quickjs/*.c)) $(B)/gen/assets.o
 
 LINK     = $(DEVKITPPC)/bin/powerpc-eabi-gcc $^ $(LDFLAGS) $(LIBS) -o $@
 
@@ -45,6 +45,10 @@ $(B)/update.o $(B)/the-arcade.wad: Makefile             # they carry the version
 $(B)/tls/%.o: $(MBEDTLS)/library/%.c source/mbedtls_config.h
 	@mkdir -p $(B)/tls
 	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(CFLAGS) -w -c $< -o $@
+$(B)/js/%.o: quickjs/%.c                              # QuickJS, for Gamble Your Life Away
+	@mkdir -p $(B)/js
+	$(DEVKITPPC)/bin/powerpc-eabi-gcc $(CFLAGS) -D_GNU_SOURCE -DNDEBUG -DWORDS_BIGENDIAN -DCONFIG_VERSION='"2021-03-27"' -w -c $< -o $@
+$(B)/gyjs.o $(B)/gycv.o $(B)/gy3d.o: CFLAGS += -Wno-misleading-indentation
 clean:
 	rm -rf $(B)
 .PHONY: all clean

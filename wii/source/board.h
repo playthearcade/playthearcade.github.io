@@ -12,3 +12,4 @@ void sprout_scene(void);
 void cube_scene(void);
 void rr_scene(void);
 void cr_scene(void);
+void gyla_scene(void);
