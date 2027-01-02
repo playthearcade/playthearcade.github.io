@@ -1,15 +1,15 @@
 {
- "version": 9,
- "build": 11,
- "notes": "Three big games: Card Royale with online battles, 2v2, clans and a split screen for two people on one Wii, Cube Tower Defense with co-op and Versus, and Russian Roulette with both its modes online. Also fixes silent sounds in Snake Rush and presses behind the bottom bar.",
+ "version": 10,
+ "build": 12,
+ "notes": "Gamble Your Life Away: the website's whole casino, with all 44 games, the cigarettes, the last spin and the all-time leaderboard. Signed in, your money is the same here and on the website.",
  "wad": {
   "file": "the-arcade.wad",
-  "size": 14507200,
-  "sha256": "8fca81cf806c3677ec033b40fff3fed1979a9cdb89a606f5663095b034a7ab31"
+  "size": 16291776,
+  "sha256": "52686ccafb537b85b18e78bc13ebede18c388045d4e54d71f3672f678a8ad5c5"
  },
  "dol": {
   "file": "boot.dol",
-  "size": 13567232,
-  "sha256": "728f90e7603ecd8764d0b9707c826185692db6f49c6679125eeed20217d0ad34"
+  "size": 15351776,
+  "sha256": "585f17eabfe123ac0ea133866969e155a16c1e5bc588b28d442dc9e228d8ef79"
  }
 }

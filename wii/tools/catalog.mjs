@@ -10,9 +10,9 @@ const day = d => { const [y, m, n] = d.slice(0, 10).split('-'); return `${+n} ${
 // the games that run on the Wii: what's true of them there, and how they're played
 const WII = {
   chess: ['chess_scene', 'Full chess with every rule. Play the computer on five levels, a friend on the same Wii, or people on the website and other Wiis, with real chess clocks and your Arcade Elo.',
-    [['A', 'Pick up and move a piece'], ['Hold A', 'Drag a piece'], ['B', 'Put it back'], ['D-pad', 'Move the hand without pointing'], ['2 remotes', 'One side each, and the board turns']]],
+    [['A', 'Pick up and move a piece'], ['Hold A', 'Drag a piece'], ['B', 'Put it back'], ['+ Pad', 'Move the hand without pointing'], ['2 remotes', 'One side each, and the board turns']]],
   checkers: ['checkers_scene', 'American checkers with optional jumps, multi-jumps and kings. Play the computer on five levels, a friend on the same Wii, or people on the website and other Wiis.',
-    [['A', 'Pick up and move a piece'], ['Hold A', 'Drag a piece'], ['B', 'Put it back'], ['D-pad', 'Move the hand without pointing'], ['2 remotes', 'One side each, and the board turns']]],
+    [['A', 'Pick up and move a piece'], ['Hold A', 'Drag a piece'], ['B', 'Put it back'], ['+ Pad', 'Move the hand without pointing'], ['2 remotes', 'One side each, and the board turns']]],
   'block-drop': ['tris_scene', 'Fit the falling blocks together and clear lines. Every ten lines it gets faster. Hold a piece for later, and see where yours will land.',
     [['Sideways', '2 and 1 rotate, A holds a piece'], ['Pointing', 'A and B rotate, - holds a piece'], ['+ Pad', 'Move the piece'], ['Up', 'Hard drop'], ['Down', 'Soft drop'], ['+', 'Pause']]],
   'krill-dive': ['krill_scene', 'A daily trivia game where rare answers score more. Everyone gets the same seven prompts each day, with 25 seconds for each, and every point sinks your krill deeper toward the trench floor at 7,000 m. The daily dive, its leaderboard and Versus lobbies are shared with the website.',
